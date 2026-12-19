@@ -24,6 +24,10 @@ zeroize.workspace = true
 regex.workspace = true
 dashmap.workspace = true
 tracing.workspace = true
+reqwest.workspace = true
+futures-util.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+tokio = { workspace = true, features = ["net", "io-util"] }

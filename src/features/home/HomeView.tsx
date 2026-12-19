@@ -37,7 +37,7 @@ export function HomeView() {
     {
       label: "Providers connected",
       value: overview ? String(overview.providers_configured) : "—",
-      note: overview ? "Provider setup in Phase 2" : "Unavailable",
+      note: overview ? "Settings → AI Providers" : "Unavailable",
     },
     {
       label: "Audit events",
@@ -47,17 +47,16 @@ export function HomeView() {
     {
       label: "Indexed memories",
       value: overview ? String(overview.memory_items_count) : "—",
-      note: overview ? "FTS5 ready" : "Unavailable",
+      note: overview ? "FTS5 active" : "Unavailable",
     },
     {
       label: "Projects",
       value: overview ? String(overview.projects_count) : "—",
-      note: overview ? "Workspaces in Phase 2" : "Unavailable",
+      note: overview ? "Active workspaces" : "Unavailable",
     },
   ];
 
   const roadmapStrip = [
-    { phase: 2, label: "AI Chat, Providers & Memory" },
     { phase: 3, label: "Voice & WhisperFlow Pill" },
     { phase: 4, label: "Agents & Agent Studio" },
     { phase: 5, label: "Swarms & Chains" },

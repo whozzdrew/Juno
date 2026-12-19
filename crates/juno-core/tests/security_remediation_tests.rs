@@ -1018,8 +1018,15 @@ fn audit_chain_rejects_truncation_delete_seq_shift_null_vs_empty_and_rolls_back(
         )
         .expect("seed v1 row");
     }
-    let upgraded = Database::open(&db_path, &backups).expect("upgrade v1->v2");
-    assert_eq!(upgraded.status().expect("status").schema_version, 2);
+    let upgraded = Database::open(&db_path, &backups).expect("upgrade v1->latest");
+    let expected_ver = juno_core::db::migrations::MIGRATIONS
+        .last()
+        .map(|m| m.version)
+        .unwrap_or(0);
+    assert_eq!(
+        upgraded.status().expect("status").schema_version,
+        expected_ver
+    );
     assert!(!upgraded.list_backups().expect("backups").is_empty());
 }
 

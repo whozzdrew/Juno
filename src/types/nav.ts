@@ -44,29 +44,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Chat",
     group: "Workspace",
     phase: 2,
-    built: false,
+    built: true,
     summary:
       "Multi-conversation local-first chat with streaming, branching, attachments, model comparison, and slash commands.",
-    plannedCapabilities: [
-      "Real SSE streaming with OpenAI, Anthropic, Gemini, OpenRouter, NVIDIA NIM, Ollama, and custom OpenAI-compatible endpoints",
-      "Folders, project linking, branching trees, and side-by-side model comparison",
-      "Safe GFM markdown, syntax highlighting, tables, math, and local file attachments",
-      "Intelligent task detection across 11 execution modes with explicit user override",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "projects",
     label: "Projects",
     group: "Workspace",
     phase: 2,
-    built: false,
+    built: true,
     summary:
       "Unified project workspaces linking conversations, agents, files, notes, tasks, research, and scoped memory.",
-    plannedCapabilities: [
-      "Project-scoped instructions, default models, budgets, and permission overrides",
-      "Unified overview across conversations, files, tasks, research, and activity",
-      "Isolated local context boundaries preventing accidental cross-project leaks",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "agents",
@@ -213,14 +204,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Memory",
     group: "Knowledge",
     phase: 2,
-    built: false,
+    built: true,
     summary:
       "Transparent, scoped persistent memory backed by SQLite FTS5 indexing and optional semantic embeddings.",
-    plannedCapabilities: [
-      "Global, project, agent, and conversation scopes with explicit enable/disable controls",
-      "Full inspection, edit, export, and cascading delete (excluded when encrypted)",
-      "Foundation FTS5 index is already live via Global Search",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "analytics",
@@ -290,23 +277,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "ai_providers",
     label: "AI Providers",
     phase: 2,
-    built: false,
+    built: true,
     summary: "Connect API keys stored in macOS Keychain for OpenAI, Anthropic, Gemini, OpenRouter, NVIDIA NIM, Ollama, and custom endpoints.",
-    plannedCapabilities: [
-      "Write-only Keychain credential storage with masked last-4 indicators",
-      "Custom base URLs, live connection health checks, and latency measurement",
-    ],
   },
   {
     id: "models",
     label: "Models",
     phase: 2,
-    built: false,
+    built: true,
     summary: "Model discovery, defaults, fallback routing rules, capability badges, and local pricing overrides.",
-    plannedCapabilities: [
-      "Capability exposure (context window, tools, vision, reasoning, streaming)",
-      "Editable fallback pricing table clearly distinguishing estimated vs. confirmed cost",
-    ],
   },
   {
     id: "agents",
@@ -377,11 +356,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "memory",
     label: "Memory",
     phase: 2,
-    built: false,
+    built: true,
     summary: "Global/project/agent memory switches, retrieval limits, and optional embedding provider configuration.",
-    plannedCapabilities: [
-      "FTS5 retrieval tuning, encryption defaults, and full memory export/delete",
-    ],
   },
   {
     id: "notifications",

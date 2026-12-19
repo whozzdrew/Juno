@@ -1,29 +1,39 @@
 pub mod analytics;
+pub mod chat;
 pub mod credentials;
 pub mod db;
 pub mod error;
 pub mod events;
 pub mod files;
 pub mod jobs;
+pub mod memory;
 pub mod notifications;
 pub mod permissions;
 pub mod platform;
+pub mod projects;
+pub mod providers;
 pub mod recovery;
+pub mod router;
 pub mod run_control;
 pub mod search;
 pub mod security;
 pub mod settings;
 
 use crate::analytics::AnalyticsService;
+use crate::chat::ChatService;
 use crate::credentials::SecretStore;
 use crate::db::{Database, DbStatus};
 use crate::error::AppResult;
 use crate::events::{BroadcastEventBus, EventBus};
 use crate::files::FileService;
 use crate::jobs::BackgroundJobRunner;
+use crate::memory::MemoryService;
 use crate::notifications::NotificationService;
 use crate::permissions::{ApprovalQueue, AuditLogger, PermissionManager};
+use crate::projects::ProjectService;
+use crate::providers::ProviderManager;
 use crate::recovery::RecoveryReport;
+use crate::router::ModelRouter;
 use crate::run_control::RunControlRegistry;
 use crate::search::SearchService;
 use crate::security::SecretRedactor;
@@ -79,6 +89,11 @@ pub struct JunoCore {
     pub jobs: BackgroundJobRunner,
     pub analytics: AnalyticsService,
     pub search: SearchService,
+    pub providers: ProviderManager,
+    pub router: ModelRouter,
+    pub projects: ProjectService,
+    pub memory: MemoryService,
+    pub chat: ChatService,
     pub recovery: RecoveryReport,
 }
 
@@ -112,6 +127,26 @@ impl JunoCore {
         let jobs = BackgroundJobRunner::new(db.clone(), controls.clone(), events.clone());
         let analytics = AnalyticsService::new(db.clone());
         let search = SearchService::new(db.clone());
+        let providers = ProviderManager::new(
+            db.clone(),
+            secrets.clone(),
+            redactor.clone(),
+            settings.clone(),
+            events.clone(),
+        );
+        let router = ModelRouter::new(db.clone(), providers.clone(), settings.clone());
+        let projects = ProjectService::new(db.clone());
+        let memory = MemoryService::new(db.clone());
+        let chat = ChatService::new(
+            db.clone(),
+            files.clone(),
+            providers.clone(),
+            router.clone(),
+            memory.clone(),
+            analytics.clone(),
+            controls.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -130,6 +165,11 @@ impl JunoCore {
             jobs,
             analytics,
             search,
+            providers,
+            router,
+            projects,
+            memory,
+            chat,
             recovery,
         })
     }

@@ -19,3 +19,25 @@
 **Remaining limitations:**
 - Same M1 OS/hardware limits documented in `README.md` (interactive TCC prompts, `LaunchAgent` registration, native `NSSavePanel`, physical `Fn` key, live audio).
 - `gh` CLI is not authenticated yet; GitHub Actions checks require authenticating `gh` or pushing with a git credential.
+
+## M2 — AI Chat, Providers, Projects & Memory (2026-12-19)
+
+**What works:**
+- Forward-only checksummed migration `0003_p2_chat_providers.sql` (`conversation_folders`, `conversations`, `messages` + `messages_fts`, `attachments`, `saved_responses`, `model_pricing`, `router_config`).
+- Real HTTP/SSE streaming clients (`reqwest` + `rustls`, zero OpenSSL) for OpenAI, Anthropic, Google Gemini, OpenRouter, NVIDIA NIM, Ollama, and Custom OpenAI-compatible endpoints.
+- API keys stored write-only in `SecretStore` (macOS Keychain on macOS) and registered in `SecretRedactor`. `privacy.local_only_mode` is now live and blocks non-loopback cloud provider calls in Rust.
+- Model discovery, manual model entry, health/latency checks, capability flags (`tools`, `vision`, `reasoning`, `context_window`), and `ModelRouter` with `prefer_local`, budget cap, and fallback chain.
+- Chat service & UI: multi-conversation folders, streaming with stop/regenerate/copy/branch/save, safe GFM markdown + KaTeX math + syntax highlighting (`react-markdown` without raw HTML execution), attachments (image/code/doc/lightweight PDF text extraction) wrapped with `frame_untrusted`, Markdown/JSON export, `compare_models` backend API, 11-mode deterministic intent classifier, and 12 slash commands honestly gated by built phase.
+- Projects CRUD with custom instructions, budgets, and archiving.
+- Transparent FTS5-backed Memory manager (CRUD, scope filtering, enable/disable toggle, JSON export, scoped BM25 retrieval into chat context).
+- Real `usage_events` recording with confirmed vs. estimated vs. unknown cost tracking.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`19/19`), `npm run build`.
+- Rust (`crates/juno-core/tests/m2_chat_providers_tests.rs`): mock local HTTP/SSE OpenAI server test verifying Keychain secret hygiene, local-only mode enforcement, model discovery, SSE streaming, token/cost analytics, FTS5 message search, branching, routing/fallback, memory retrieval/disable, attachments, intent classification, and slash command gating.
+
+**Remaining limitations:**
+- Compare-models UI picker and inline message editing UI are planned as follow-up polish (backend `compare_models` and `edit_message_content` commands are wired and live).
+- Scanned PDF OCR is not built; lightweight PDF extraction handles uncompressed text segments only.
+- Live cloud provider calls require user API keys; Ollama requires a running local daemon.
+

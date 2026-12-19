@@ -33,4 +33,7 @@ secrecy = "0.10"
 zeroize = "1"
 regex = "1"
 dashmap = "6"
+reqwest = { version = "0.13", default-features = false, features = ["json", "stream", "rustls"] }
+futures-util = "0.3"
+url = "2"
 tempfile = "3"

@@ -2,8 +2,8 @@
 
 Juno is a local-first AI desktop assistant targeting **macOS** (`arm64`, macOS 14.0+), built with **Tauri 2**, **React 19 + strict TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Rust**, and bundled **SQLite + FTS5**.
 
-> **Current status: Phase 1 (Foundation) complete.**
-> Unbuilt sections (Phases 2–9) appear in navigation with honest `Available in Phase N` views and **no fake controls, mock chats, or simulated metrics**.
+> **Current status: Phase 2 (AI Chat, Providers, Projects & Memory) complete.**
+> Unbuilt sections (Phases 3–9) appear in navigation with honest `Available in Phase N` views and **no fake controls, mock chats, or simulated metrics**.
 
 ---
 

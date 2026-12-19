@@ -132,6 +132,45 @@ impl SearchService {
         for row in rows {
             hits.push(row?);
         }
+
+        // Also search persisted chat messages (added in Phase 2 migration 0003).
+        let msg_table_exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages_fts')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if msg_table_exists {
+            let mut msg_stmt = conn.prepare(
+                "SELECT m.id, c.title, snippet(messages_fts, -1, '<mark>', '</mark>', '…', 18), bm25(messages_fts)
+                 FROM messages_fts
+                 INNER JOIN messages m ON m.row_id = messages_fts.rowid
+                 INNER JOIN conversations c ON c.id = m.conversation_id
+                 WHERE messages_fts MATCH ?1 AND c.archived_at IS NULL
+                 ORDER BY bm25(messages_fts) ASC
+                 LIMIT ?2",
+            )?;
+            let msg_rows = msg_stmt.query_map(params![fts_query, clamped], |r| {
+                Ok(SearchHit {
+                    entity_type: "message".to_owned(),
+                    entity_id: r.get(0)?,
+                    title: r.get(1)?,
+                    snippet: r.get(2)?,
+                    route_link: "chat".to_owned(),
+                    rank: r.get(3)?,
+                })
+            })?;
+            for row in msg_rows {
+                hits.push(row?);
+            }
+            hits.sort_by(|a, b| {
+                a.rank
+                    .partial_cmp(&b.rank)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            hits.truncate(clamped as usize);
+        }
         Ok(hits)
     }
 }

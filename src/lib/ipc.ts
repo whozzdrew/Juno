@@ -1,28 +1,53 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  AddManualModelInput,
   AnalyticsSummary,
   AppError,
   AppSettings,
   ApprovalDecision,
   ApprovalRequest,
+  AttachmentRecord,
   AuditEntry,
   AuditVerification,
   BackgroundJob,
   BackupInfo,
+  ChatStreamChunk,
+  ConversationFolder,
+  ConversationRecord,
+  CreateConversationInput,
+  CreateMemoryInput,
+  CreateProjectInput,
+  CreateProviderInput,
   DomainEventEnvelope,
   DomainPolicySummary,
   ExportKind,
   LogStatus,
+  MemoryRecord,
+  MessageRecord,
+  ModelRecord,
   NotificationItem,
   PermissionDomain,
   PermissionRule,
   PlatformCapabilities,
+  ProjectRecord,
+  ProviderRecord,
+  ProviderTestResult,
   RecoveryReport,
+  RouteDecision,
+  RouteRequest,
+  RouterConfig,
   RuleDecision,
+  SavedResponseRecord,
   SearchHit,
+  SendMessageInput,
   ShellOverview,
+  SlashCommandMeta,
   StorageStats,
+  UpdateConversationInput,
+  UpdateMemoryInput,
+  UpdateProjectInput,
+  UpdateProviderInput,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -124,6 +149,151 @@ export const ipc = {
   vacuumDb: () => call<void>("vacuum_db"),
   exportDiagnosticsJson: () => call<string>("export_diagnostics_json"),
   saveExportFile: (kind: ExportKind) => call<string | null>("save_export_file", { kind }),
+
+  // ── Phase 2: Providers & Router ───────────────────────────────────────────
+  listProviders: () => call<ProviderRecord[]>("list_providers"),
+  createProvider: (input: CreateProviderInput) => call<ProviderRecord>("create_provider", { input }),
+  updateProvider: (input: UpdateProviderInput) => call<ProviderRecord>("update_provider", { input }),
+  deleteProvider: (id: string) => call<void>("delete_provider", { id }),
+  testProviderConnection: (providerId: string) =>
+    call<ProviderTestResult>("test_provider_connection", { providerId }),
+  listModels: (providerId?: string) =>
+    call<ModelRecord[]>("list_models", { providerId: providerId ?? null }),
+  addManualModel: (input: AddManualModelInput) => call<ModelRecord>("add_manual_model", { input }),
+  setDefaultModel: (modelId: string) => call<void>("set_default_model", { modelId }),
+  deleteModel: (modelId: string) => call<void>("delete_model", { modelId }),
+  getRouterConfig: () => call<RouterConfig>("get_router_config"),
+  saveRouterConfig: (
+    defaultModelId: string | null,
+    fallbackChain: string[],
+    preferLocal: boolean,
+    maxCostPerMtok: number | null,
+  ) =>
+    call<RouterConfig>("save_router_config", {
+      defaultModelId,
+      fallbackChain,
+      preferLocal,
+      maxCostPerMtok,
+    }),
+  previewRoute: (req: RouteRequest) => call<RouteDecision>("preview_route", { req }),
+
+  // ── Phase 2: Projects ─────────────────────────────────────────────────────
+  listProjects: (includeArchived = false) =>
+    call<ProjectRecord[]>("list_projects", { includeArchived }),
+  createProject: (input: CreateProjectInput) => call<ProjectRecord>("create_project", { input }),
+  updateProject: (input: UpdateProjectInput) => call<ProjectRecord>("update_project", { input }),
+  deleteProject: (id: string) => call<void>("delete_project", { id }),
+
+  // ── Phase 2: Memory ───────────────────────────────────────────────────────
+  listMemories: (scope?: string, projectId?: string, searchQuery?: string, limit = 100) =>
+    call<MemoryRecord[]>("list_memories", {
+      scope: scope ?? null,
+      projectId: projectId ?? null,
+      searchQuery: searchQuery ?? null,
+      limit,
+    }),
+  createMemory: (input: CreateMemoryInput) => call<MemoryRecord>("create_memory", { input }),
+  updateMemory: (input: UpdateMemoryInput) => call<MemoryRecord>("update_memory", { input }),
+  deleteMemory: (id: string) => call<void>("delete_memory", { id }),
+  exportMemoriesJson: () => call<string>("export_memories_json"),
+
+  // ── Phase 2: Chat ─────────────────────────────────────────────────────────
+  listSlashCommands: () => call<SlashCommandMeta[]>("list_slash_commands"),
+  listChatFolders: () => call<ConversationFolder[]>("list_chat_folders"),
+  createChatFolder: (name: string, projectId?: string | null) =>
+    call<ConversationFolder>("create_chat_folder", { name, projectId: projectId ?? null }),
+  deleteChatFolder: (id: string) => call<void>("delete_chat_folder", { id }),
+  listConversations: (projectId?: string | null, includeArchived = false) =>
+    call<ConversationRecord[]>("list_conversations", {
+      projectId: projectId ?? null,
+      includeArchived,
+    }),
+  createConversation: (input: CreateConversationInput) =>
+    call<ConversationRecord>("create_conversation", { input }),
+  updateConversation: (input: UpdateConversationInput) =>
+    call<ConversationRecord>("update_conversation", { input }),
+  deleteConversation: (id: string) => call<void>("delete_conversation", { id }),
+  listMessages: (conversationId: string) =>
+    call<MessageRecord[]>("list_messages", { conversationId }),
+  editMessageContent: (messageId: string, content: string) =>
+    call<MessageRecord>("edit_message_content", { messageId, content }),
+  branchConversation: (
+    sourceConversationId: string,
+    upToMessageId: string,
+    newTitle?: string,
+  ) =>
+    call<ConversationRecord>("branch_conversation", {
+      sourceConversationId,
+      upToMessageId,
+      newTitle: newTitle ?? null,
+    }),
+  sendChatMessage: async (
+    input: SendMessageInput,
+    onChunk: (chunk: ChatStreamChunk) => void,
+  ): Promise<MessageRecord> => {
+    if (!isTauriRuntime()) {
+      throw notInDesktopRuntimeError();
+    }
+    const channel = new Channel<ChatStreamChunk>();
+    channel.onmessage = onChunk;
+    try {
+      return await invoke<MessageRecord>("send_chat_message", { input, onChunk: channel });
+    } catch (err) {
+      throw toAppError(err);
+    }
+  },
+  compareChatModels: (conversationId: string, prompt: string, modelIds: string[]) =>
+    call<MessageRecord[]>("compare_chat_models", { conversationId, prompt, modelIds }),
+  regenerateChatReply: async (
+    input: SendMessageInput,
+    onChunk: (chunk: ChatStreamChunk) => void,
+  ): Promise<MessageRecord> => {
+    if (!isTauriRuntime()) {
+      throw notInDesktopRuntimeError();
+    }
+    const channel = new Channel<ChatStreamChunk>();
+    channel.onmessage = onChunk;
+    try {
+      return await invoke<MessageRecord>("regenerate_chat_reply", { input, onChunk: channel });
+    } catch (err) {
+      throw toAppError(err);
+    }
+  },
+  stopChatStream: (messageId: string) => call<boolean>("stop_chat_stream", { messageId }),
+  addChatAttachment: (
+    conversationId: string,
+    filename: string,
+    mimeType: string,
+    dataBase64: string,
+  ) =>
+    call<AttachmentRecord>("add_chat_attachment", {
+      conversationId,
+      filename,
+      mimeType,
+      dataBase64,
+    }),
+  listChatAttachments: (conversationId: string) =>
+    call<AttachmentRecord[]>("list_chat_attachments", { conversationId }),
+  listSavedResponses: () => call<SavedResponseRecord[]>("list_saved_responses"),
+  saveChatResponse: (
+    conversationId: string | null,
+    messageId: string | null,
+    title: string,
+    content: string,
+    tags: string[],
+  ) =>
+    call<SavedResponseRecord>("save_chat_response", {
+      conversationId,
+      messageId,
+      title,
+      content,
+      tags,
+    }),
+  deleteSavedResponse: (id: string) => call<void>("delete_saved_response", { id }),
+  exportConversationMarkdown: (conversationId: string) =>
+    call<string>("export_conversation_markdown", { conversationId }),
+  exportConversationJson: (conversationId: string) =>
+    call<string>("export_conversation_json", { conversationId }),
 
   subscribeDomainEvents: async (
     handler: (event: DomainEventEnvelope) => void,

@@ -337,3 +337,325 @@ export interface LogStatus {
 }
 
 export type ExportKind = "settings" | "diagnostics";
+
+// ── Phase 2: Providers, Router, Projects, Memory & Chat ─────────────────────
+
+export type ProviderKind =
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "openrouter"
+  | "nvidia_nim"
+  | "ollama"
+  | "custom_openai";
+
+export type ProviderHealth = "unknown" | "healthy" | "degraded" | "offline" | "auth_error";
+export type PricingSource = "provider" | "manual" | "catalog_est" | "unknown";
+
+export interface ProviderRecord {
+  id: string;
+  kind: ProviderKind;
+  display_name: string;
+  base_url: string | null;
+  secret_ref: string | null;
+  secret_last4: string | null;
+  has_secret: boolean;
+  enabled: boolean;
+  health_status: ProviderHealth;
+  last_latency_ms: number | null;
+  last_checked_at: string | null;
+  last_error: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateProviderInput {
+  kind: ProviderKind;
+  display_name: string;
+  base_url?: string | null;
+  api_key?: string | null;
+  enabled?: boolean;
+}
+
+export interface UpdateProviderInput {
+  id: string;
+  display_name?: string;
+  base_url?: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+  enabled?: boolean;
+}
+
+export interface ModelRecord {
+  id: string;
+  provider_id: string;
+  model_key: string;
+  display_name: string;
+  context_window: number | null;
+  supports_tools: boolean;
+  supports_vision: boolean;
+  supports_reasoning: boolean;
+  supports_streaming: boolean;
+  supports_structured_output: boolean;
+  input_cost_per_mtok: number | null;
+  output_cost_per_mtok: number | null;
+  pricing_source: PricingSource;
+  is_manual: boolean;
+  is_default: boolean;
+  enabled: boolean;
+  discovered_at: string;
+}
+
+export interface AddManualModelInput {
+  provider_id: string;
+  model_key: string;
+  display_name: string;
+  context_window: number | null;
+  supports_tools: boolean;
+  supports_vision: boolean;
+  supports_reasoning: boolean;
+  supports_streaming: boolean;
+  supports_structured_output: boolean;
+  input_cost_per_mtok: number | null;
+  output_cost_per_mtok: number | null;
+}
+
+export interface ProviderTestResult {
+  provider_id: string;
+  health_status: ProviderHealth;
+  latency_ms: number | null;
+  discovered_models: number;
+  error: string | null;
+}
+
+export interface RouterConfig {
+  default_model_id: string | null;
+  fallback_chain: string[];
+  prefer_local: boolean;
+  max_cost_per_mtok: number | null;
+  updated_at: string;
+}
+
+export interface RouteRequest {
+  preferred_model_id?: string | null;
+  required_context_tokens?: number | null;
+  require_tools: boolean;
+  require_vision: boolean;
+  require_reasoning: boolean;
+  exclude_model_ids: string[];
+}
+
+export interface RouteDecision {
+  provider_id: string;
+  model_id: string;
+  model_key: string;
+  display_name: string;
+  is_fallback: boolean;
+  reason: string;
+}
+
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  description: string;
+  color: string | null;
+  icon: string | null;
+  workspace_path: string | null;
+  custom_instructions: string | null;
+  default_model_id: string | null;
+  budget_limit_usd: number | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateProjectInput {
+  name: string;
+  description?: string;
+  color?: string | null;
+  icon?: string | null;
+  workspace_path?: string | null;
+  custom_instructions?: string | null;
+  default_model_id?: string | null;
+  budget_limit_usd?: number | null;
+}
+
+export interface UpdateProjectInput {
+  id: string;
+  name?: string;
+  description?: string;
+  color?: string;
+  icon?: string;
+  workspace_path?: string;
+  custom_instructions?: string;
+  default_model_id?: string;
+  budget_limit_usd?: number;
+  archived?: boolean;
+}
+
+export interface MemoryRecord {
+  id: string;
+  scope: "global" | "project" | "agent" | "conversation";
+  project_id: string | null;
+  agent_id: string | null;
+  conversation_id: string | null;
+  kind: string;
+  title: string;
+  content: string;
+  is_encrypted: boolean;
+  source_type: string | null;
+  source_id: string | null;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateMemoryInput {
+  scope: string;
+  project_id?: string | null;
+  agent_id?: string | null;
+  conversation_id?: string | null;
+  kind: string;
+  title: string;
+  content: string;
+  source_type?: string | null;
+  source_id?: string | null;
+}
+
+export interface UpdateMemoryInput {
+  id: string;
+  title?: string;
+  content?: string;
+  kind?: string;
+  scope?: string;
+  enabled?: boolean;
+}
+
+export interface SlashCommandMeta {
+  command: string;
+  description: string;
+  phase: number;
+  active_now: boolean;
+  target_nav: string | null;
+}
+
+export interface ConversationFolder {
+  id: string;
+  name: string;
+  project_id: string | null;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ConversationRecord {
+  id: string;
+  title: string;
+  folder_id: string | null;
+  project_id: string | null;
+  provider_id: string | null;
+  model_id: string | null;
+  routing_mode: "auto" | "manual";
+  reasoning_mode: string | null;
+  custom_instructions: string | null;
+  execution_mode: string;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateConversationInput {
+  title?: string | null;
+  folder_id?: string | null;
+  project_id?: string | null;
+  provider_id?: string | null;
+  model_id?: string | null;
+  routing_mode?: "auto" | "manual";
+  reasoning_mode?: string | null;
+  custom_instructions?: string | null;
+}
+
+export interface UpdateConversationInput {
+  id: string;
+  title?: string;
+  folder_id?: string;
+  clear_folder?: boolean;
+  project_id?: string;
+  clear_project?: boolean;
+  provider_id?: string;
+  model_id?: string;
+  routing_mode?: "auto" | "manual";
+  reasoning_mode?: string;
+  custom_instructions?: string;
+  execution_mode?: string;
+  archived?: boolean;
+}
+
+export interface MessageRecord {
+  id: string;
+  conversation_id: string;
+  parent_message_id: string | null;
+  compare_group_id: string | null;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  status: "streaming" | "completed" | "cancelled" | "error";
+  error_message: string | null;
+  execution_mode: string | null;
+  provider_id: string | null;
+  model_id: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  cached_tokens: number;
+  latency_ms: number | null;
+  cost_usd: number | null;
+  cost_kind: "estimated" | "confirmed" | "unknown";
+  used_memory_ids: string[];
+  voice_session_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AttachmentRecord {
+  id: string;
+  conversation_id: string;
+  message_id: string | null;
+  filename: string;
+  mime_type: string;
+  kind: "image" | "pdf" | "document" | "code" | "other";
+  size_bytes: number;
+  sha256: string;
+  storage_rel_path: string;
+  extracted_text: string | null;
+  created_at: string;
+}
+
+export interface SavedResponseRecord {
+  id: string;
+  conversation_id: string | null;
+  message_id: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  created_at: string;
+}
+
+export interface ChatStreamChunk {
+  message_id: string;
+  conversation_id: string;
+  delta: string;
+  done: boolean;
+  status: string;
+  error: string | null;
+  routing_reason: string | null;
+  model_display_name: string | null;
+}
+
+export interface SendMessageInput {
+  conversation_id: string;
+  content: string;
+  parent_message_id?: string | null;
+  model_id?: string | null;
+  attachment_ids: string[];
+  execution_mode_override?: string | null;
+  voice_session_id?: string | null;
+}

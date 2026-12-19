@@ -11,7 +11,10 @@ import { TopBar } from "@/components/shell/TopBar";
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AnalyticsView } from "@/features/analytics/AnalyticsView";
+import { ChatView } from "@/features/chat/ChatView";
 import { HomeView } from "@/features/home/HomeView";
+import { MemoryView } from "@/features/memory/MemoryView";
+import { ProjectsView } from "@/features/projects/ProjectsView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { ipc } from "@/lib/ipc";
 import { isEditableTarget, matchesShortcut, SHORTCUT_ACTIONS } from "@/lib/shortcuts";
@@ -118,6 +121,9 @@ export function App() {
 
   const renderMainView = () => {
     if (activeNav === "home") return <HomeView />;
+    if (activeNav === "chat") return <ChatView />;
+    if (activeNav === "projects") return <ProjectsView />;
+    if (activeNav === "memory") return <MemoryView />;
     if (activeNav === "analytics") return <AnalyticsView />;
     if (activeNav === "settings") return <SettingsView />;
     return (

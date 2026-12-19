@@ -5,8 +5,11 @@ import {
   GeneralSection,
 } from "@/features/settings/GeneralAppearanceSections";
 import { KeyboardShortcutsSection } from "@/features/settings/KeyboardShortcutsSection";
+import { MemorySettingsSection } from "@/features/settings/MemorySettingsSection";
+import { ModelsSection } from "@/features/settings/ModelsSection";
 import { NotificationsSection } from "@/features/settings/NotificationsSection";
 import { PrivacySection } from "@/features/settings/PrivacySection";
+import { ProvidersSection } from "@/features/settings/ProvidersSection";
 import { SecuritySection } from "@/features/settings/SecuritySection";
 import { StorageSection } from "@/features/settings/StorageSection";
 import { cn } from "@/lib/utils";
@@ -39,6 +42,12 @@ export function SettingsView() {
         return <GeneralSection />;
       case "appearance":
         return <AppearanceSection />;
+      case "ai_providers":
+        return <ProvidersSection />;
+      case "models":
+        return <ModelsSection />;
+      case "memory":
+        return <MemorySettingsSection />;
       case "notifications":
         return <NotificationsSection />;
       case "privacy":

@@ -39,10 +39,16 @@ export function PrivacySection() {
       </div>
 
       <div className="divide-y divide-[var(--border-subtle)] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5">
-        <ReadOnlyStatusRow
-          label="Local-only posture"
-          description="Phase 1 makes zero outbound network requests. Configurable local-only policy enforcement activates when AI providers and network tools land in Phase 2."
-          badge="Phase 2"
+        <ToggleRow
+          label="Local-only mode"
+          description="Blocks outbound cloud AI provider requests in Rust. Only loopback endpoints (such as local Ollama on 127.0.0.1 / localhost) are permitted while enabled."
+          checked={p.local_only_mode}
+          onChange={(next) =>
+            void updateSettings({
+              ...settings,
+              privacy: { ...p, local_only_mode: next },
+            })
+          }
         />
         <ReadOnlyStatusRow
           label="Redact secrets in logs & audit trail"

@@ -164,7 +164,7 @@ describe("M1 Iteration 2 remediation regressions", () => {
       }));
     });
     await waitFor(() => {
-      expect(within(nav).getByRole("button", { name: "Chat (Phase 2)" })).toBeVisible();
+      expect(within(nav).getByRole("button", { name: "Agents (Phase 4)" })).toBeVisible();
     });
 
     // Command Launcher combobox ARIA wiring and li role=none.
@@ -207,9 +207,9 @@ describe("M1 Iteration 2 remediation regressions", () => {
 
     fireEvent.click(within(settingsNav).getByRole("button", { name: /^Privacy/i }));
     expect(await screen.findByText("Always on")).toBeVisible();
-    expect(screen.getByText("Phase 2")).toBeVisible();
     const main = screen.getByRole("main");
-    expect(within(main).getAllByRole("switch")).toHaveLength(1);
+    // Phase 2: Local-only mode and diagnostic export toggle are both live switches.
+    expect(within(main).getAllByRole("switch")).toHaveLength(2);
 
     fireEvent.click(within(settingsNav).getByRole("button", { name: /^Notifications/i }));
     expect(await screen.findByText(/NSUserNotificationCenter/i)).toBeVisible();
