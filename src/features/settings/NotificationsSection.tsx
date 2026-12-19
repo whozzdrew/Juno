@@ -1,10 +1,21 @@
 import { ToggleRow } from "@/features/settings/GeneralAppearanceSections";
 import { useAppStore } from "@/stores/appStore";
 
+const HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export function NotificationsSection() {
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const n = settings.notifications;
+
+  const updateQuietTime = (field: "quiet_hours_start" | "quiet_hours_end", value: string) => {
+    // Ignore empty/incomplete intermediate edits from native time inputs so validation errors don't flash mid-edit.
+    if (!HHMM_RE.test(value)) return;
+    void updateSettings({
+      ...settings,
+      notifications: { ...n, [field]: value },
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -61,12 +72,7 @@ export function NotificationsSection() {
               type="time"
               value={n.quiet_hours_start}
               disabled={!n.native_enabled || !n.quiet_hours_enabled}
-              onChange={(e) =>
-                void updateSettings({
-                  ...settings,
-                  notifications: { ...n, quiet_hours_start: e.target.value },
-                })
-              }
+              onChange={(e) => updateQuietTime("quiet_hours_start", e.target.value)}
               className="mt-1 block rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:opacity-50"
             />
           </label>
@@ -76,12 +82,7 @@ export function NotificationsSection() {
               type="time"
               value={n.quiet_hours_end}
               disabled={!n.native_enabled || !n.quiet_hours_enabled}
-              onChange={(e) =>
-                void updateSettings({
-                  ...settings,
-                  notifications: { ...n, quiet_hours_end: e.target.value },
-                })
-              }
+              onChange={(e) => updateQuietTime("quiet_hours_end", e.target.value)}
               className="mt-1 block rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1 text-xs text-[var(--text-primary)] disabled:opacity-50"
             />
           </label>

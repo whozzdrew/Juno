@@ -11,7 +11,11 @@ const FOCUSABLE_SELECTOR = [
 
 function getFocusableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (el) => el.getAttribute("aria-hidden") !== "true",
+    (el) =>
+      el.getAttribute("aria-hidden") !== "true" &&
+      !el.closest("[aria-hidden='true']") &&
+      !el.hidden &&
+      el.style.display !== "none",
   );
 }
 
@@ -56,7 +60,12 @@ export function useDialogFocus(
     container.addEventListener("keydown", onKeyDown);
     return () => {
       container.removeEventListener("keydown", onKeyDown);
-      if (previouslyFocused && previouslyFocused.isConnected) {
+      // Do not steal focus if another modal dialog has already mounted and claimed focus.
+      const focusInAnotherDialog =
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement !== document.body &&
+        Boolean(document.activeElement.closest("[role='dialog']"));
+      if (!focusInAnotherDialog && previouslyFocused && previouslyFocused.isConnected) {
         previouslyFocused.focus();
       }
     };

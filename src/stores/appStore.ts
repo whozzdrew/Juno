@@ -111,6 +111,19 @@ interface AppStoreState {
   cancelJob: (id: string) => Promise<void>;
 }
 
+let settingsSaveSeq = 0;
+let settingsSaveQueue: Promise<void> = Promise.resolve();
+let lastCommittedSettings: AppSettings = DEFAULT_SETTINGS;
+let operationalRefreshSeq = 0;
+
+/** Resets internal sequencing/rollback caches (used by unit tests between cases). */
+export function resetStoreInternals(settings: AppSettings = DEFAULT_SETTINGS): void {
+  settingsSaveSeq = 0;
+  settingsSaveQueue = Promise.resolve();
+  lastCommittedSettings = settings;
+  operationalRefreshSeq = 0;
+}
+
 export const useAppStore = create<AppStoreState>((set, get) => ({
   activeNav: "home",
   activeSettingsSection: "general",
@@ -157,6 +170,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ipc.listJobs(50),
       ]);
       applyThemeToDocument(settings.appearance.theme);
+      lastCommittedSettings = settings;
       set({
         settings,
         overview,
@@ -177,6 +191,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   },
 
   refreshOperationalState: async () => {
+    const seq = ++operationalRefreshSeq;
     try {
       const [overview, notifications, approvals, jobs] = await Promise.all([
         ipc.getShellOverview(),
@@ -184,42 +199,63 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
         ipc.listApprovals("pending"),
         ipc.listJobs(50),
       ]);
+      if (seq !== operationalRefreshSeq) return;
       set({ overview, notifications, approvals, jobs, backendError: null });
     } catch (err) {
+      if (seq !== operationalRefreshSeq) return;
       set({ backendError: toAppError(err) });
     }
   },
 
   updateSettings: async (next) => {
-    const prev = get().settings;
-    // Apply theme immediately for responsive UX; revert on backend validation failure.
+    const seq = ++settingsSaveSeq;
+    // Apply theme immediately for responsive UX; revert to last committed settings on failure.
     applyThemeToDocument(next.appearance.theme);
     set({ settings: next, savingSettings: true, toastError: null });
-    try {
-      const saved = await ipc.saveSettings(next);
-      applyThemeToDocument(saved.appearance.theme);
-      set({ settings: saved, savingSettings: false });
-      const overview = await ipc.getShellOverview().catch(() => get().overview);
-      if (overview) set({ overview });
-      return true;
-    } catch (err) {
-      const appErr = toAppError(err);
-      // Outside desktop runtime, keep only local theme preview honest and revert all non-theme fields.
-      if (appErr.code === "NotInDesktopRuntime") {
-        set({
-          settings: {
-            ...prev,
-            appearance: { ...prev.appearance, theme: next.appearance.theme },
-          },
-          savingSettings: false,
-          toastError: appErr.message,
-        });
+
+    const runSave = async (): Promise<boolean> => {
+      try {
+        const saved = await ipc.saveSettings(next);
+        lastCommittedSettings = saved;
+        if (seq === settingsSaveSeq) {
+          applyThemeToDocument(saved.appearance.theme);
+          set({ settings: saved, savingSettings: false });
+          const overviewSeq = operationalRefreshSeq;
+          const overview = await ipc.getShellOverview().catch(() => null);
+          if (overview && overviewSeq === operationalRefreshSeq) set({ overview });
+        }
+        return true;
+      } catch (err) {
+        const appErr = toAppError(err);
+        if (seq !== settingsSaveSeq) {
+          return false;
+        }
+        const rollback = lastCommittedSettings;
+        // Outside desktop runtime, keep only local theme preview honest and revert all non-theme fields.
+        if (appErr.code === "NotInDesktopRuntime") {
+          set({
+            settings: {
+              ...rollback,
+              appearance: { ...rollback.appearance, theme: next.appearance.theme },
+            },
+            savingSettings: false,
+            toastError: appErr.message,
+          });
+          return false;
+        }
+        applyThemeToDocument(rollback.appearance.theme);
+        set({ settings: rollback, savingSettings: false, toastError: appErr.message });
         return false;
       }
-      applyThemeToDocument(prev.appearance.theme);
-      set({ settings: prev, savingSettings: false, toastError: appErr.message });
-      return false;
-    }
+    };
+
+    // Serialize SQLite writes so rapid toggles never let an older snapshot overwrite a newer one.
+    const resultPromise = settingsSaveQueue.then(runSave, runSave);
+    settingsSaveQueue = resultPromise.then(
+      () => undefined,
+      () => undefined,
+    );
+    return resultPromise;
   },
 
   toggleSidebar: async () => {

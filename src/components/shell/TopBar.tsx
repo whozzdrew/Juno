@@ -90,7 +90,11 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => setNotificationsOpen(!notificationsOpen)}
-          aria-label="Notification Center"
+          aria-label={
+            alertBadge > 0
+              ? `Notification Center (${alertBadge} unread or pending)`
+              : "Notification Center"
+          }
           title="Notification Center"
           className={cn(
             "relative inline-flex items-center justify-center rounded-lg border p-1.5 transition-colors",

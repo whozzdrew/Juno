@@ -100,6 +100,17 @@ impl BackgroundJobRunner {
         payload: Value,
     ) -> AppResult<BackgroundJob> {
         let id = Uuid::now_v7().to_string();
+        self.create_job_with_id(&id, job_type, label, status, payload)
+    }
+
+    fn create_job_with_id(
+        &self,
+        id: &str,
+        job_type: impl Into<String>,
+        label: impl Into<String>,
+        status: JobStatus,
+        payload: Value,
+    ) -> AppResult<BackgroundJob> {
         let now = Utc::now().to_rfc3339();
         let job_type = job_type.into();
         let label = label.into();
@@ -114,12 +125,12 @@ impl BackgroundJobRunner {
         drop(conn);
 
         self.events.publish(DomainEvent::JobUpdated {
-            job_id: id.clone(),
+            job_id: id.to_owned(),
             status: status.as_str().to_owned(),
             progress: 0.0,
         });
 
-        self.get(&id)?
+        self.get(id)?
             .ok_or_else(|| AppError::internal("Created background job missing"))
     }
 
@@ -139,15 +150,28 @@ impl BackgroundJobRunner {
         let affected = conn.execute(
             "UPDATE background_jobs
              SET status = ?1, progress = ?2, error_message = ?3, updated_at = ?4
-             WHERE id = ?5",
+             WHERE id = ?5
+               AND status NOT IN ('cancelled', 'completed', 'failed', 'interrupted')",
             params![status.as_str(), clamped, error_message, now, job_id],
         )?;
-        drop(conn);
         if affected == 0 {
+            let exists: Option<String> = conn
+                .query_row(
+                    "SELECT status FROM background_jobs WHERE id = ?1",
+                    params![job_id],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            drop(conn);
+            if exists.is_some() {
+                // Job is already in a terminal state; never overwrite cancelled/completed/failed/interrupted.
+                return Ok(());
+            }
             return Err(AppError::not_found(format!(
                 "Background job '{job_id}' not found"
             )));
         }
+        drop(conn);
         self.events.publish(DomainEvent::JobUpdated {
             job_id: job_id.to_owned(),
             status: status.as_str().to_owned(),
@@ -243,9 +267,22 @@ impl BackgroundJobRunner {
             }
         }
 
-        let job = self.create_job(job_type, label, JobStatus::Running, serde_json::json!({}))?;
-        let job_id = job.id.clone();
+        let job_id = Uuid::now_v7().to_string();
+        // Register the RunHandle BEFORE inserting/publishing JobUpdated so immediate cancel() calls always signal it.
         let handle = self.controls.register(&job_id, "background_job");
+        let job = match self.create_job_with_id(
+            &job_id,
+            job_type,
+            label,
+            JobStatus::Running,
+            serde_json::json!({}),
+        ) {
+            Ok(j) => j,
+            Err(err) => {
+                self.controls.remove(&job_id);
+                return Err(err);
+            }
+        };
         let runner = self.clone();
 
         tokio::spawn(async move {

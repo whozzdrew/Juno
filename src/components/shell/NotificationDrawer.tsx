@@ -137,7 +137,13 @@ function NotificationDrawerDialog() {
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-[var(--text-primary)] flex items-center gap-1.5">
                           {!n.read_at && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent-warm)] shrink-0" />
+                            <>
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 rounded-full bg-[var(--accent-warm)] shrink-0"
+                              />
+                              <span className="sr-only">Unread:</span>
+                            </>
                           )}
                           <span className="truncate">{n.title}</span>
                         </p>

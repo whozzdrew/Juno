@@ -136,6 +136,10 @@ function CommandLauncherDialog() {
     cmd.run();
   };
 
+  const optionDomId = (idx: number) => `cmd-launcher-option-${idx}`;
+  const activeOption = filtered[selectedIndex];
+  const activeDescendantId = activeOption ? optionDomId(selectedIndex) : undefined;
+
   return (
     <div
       ref={dialogRef}
@@ -155,6 +159,10 @@ function CommandLauncherDialog() {
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="cmd-launcher-listbox"
+            aria-activedescendant={activeDescendantId}
             aria-label="Search commands"
             value={query}
             onChange={(e) => {
@@ -167,12 +175,18 @@ function CommandLauncherDialog() {
                 setOpen(false);
               } else if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSelectedIndex((i) => (filtered.length ? (i + 1) % filtered.length : 0));
+                setSelectedIndex((i) => {
+                  const next = filtered.length ? (i + 1) % filtered.length : 0;
+                  document.getElementById(optionDomId(next))?.scrollIntoView?.({ block: "nearest" });
+                  return next;
+                });
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setSelectedIndex((i) =>
-                  filtered.length ? (i - 1 + filtered.length) % filtered.length : 0,
-                );
+                setSelectedIndex((i) => {
+                  const next = filtered.length ? (i - 1 + filtered.length) % filtered.length : 0;
+                  document.getElementById(optionDomId(next))?.scrollIntoView?.({ block: "nearest" });
+                  return next;
+                });
               } else if (e.key === "Enter") {
                 const chosen = filtered[selectedIndex];
                 if (chosen) {
@@ -195,12 +209,13 @@ function CommandLauncherDialog() {
               No matching commands for “{query}”.
             </p>
           ) : (
-            <ul role="listbox" aria-label="Commands">
+            <ul id="cmd-launcher-listbox" role="listbox" aria-label="Commands">
               {filtered.map((cmd, idx) => {
                 const active = idx === selectedIndex;
                 return (
                   <li key={cmd.id} role="none">
                     <button
+                      id={optionDomId(idx)}
                       type="button"
                       role="option"
                       aria-selected={active}

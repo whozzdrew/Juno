@@ -21,6 +21,7 @@ function GlobalSearchDialog() {
 
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -39,6 +40,7 @@ function GlobalSearchDialog() {
         .then((res) => {
           if (!cancelled) {
             setHits(res);
+            setSelectedIndex(0);
             setError(null);
           }
         })
@@ -60,6 +62,7 @@ function GlobalSearchDialog() {
     setQuery(value);
     if (!value.trim()) {
       setHits([]);
+      setSelectedIndex(0);
       setError(null);
       setLoading(false);
     } else {
@@ -67,6 +70,16 @@ function GlobalSearchDialog() {
       setError(null);
     }
   };
+
+  const selectHit = (hit: SearchHit) => {
+    if (VALID_NAV_IDS.has(hit.route_link)) {
+      setActiveNav(hit.route_link as NavId);
+    }
+    setOpen(false);
+  };
+
+  const optionDomId = (idx: number) => `global-search-hit-${idx}`;
+  const activeHit = stateReady(loading, error, query, hits) ? hits[selectedIndex] : undefined;
 
   const state = loading
     ? "loading"
@@ -95,11 +108,27 @@ function GlobalSearchDialog() {
           <input
             ref={inputRef}
             type="text"
+            role="combobox"
+            aria-expanded={hits.length > 0}
+            aria-controls="global-search-listbox"
+            aria-activedescendant={activeHit ? optionDomId(selectedIndex) : undefined}
             aria-label="Search local index"
             value={query}
             onChange={(e) => handleChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") setOpen(false);
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setOpen(false);
+              } else if (e.key === "ArrowDown" && hits.length > 0) {
+                e.preventDefault();
+                setSelectedIndex((i) => (i + 1) % hits.length);
+              } else if (e.key === "ArrowUp" && hits.length > 0) {
+                e.preventDefault();
+                setSelectedIndex((i) => (i - 1 + hits.length) % hits.length);
+              } else if (e.key === "Enter" && hits[selectedIndex]) {
+                e.preventDefault();
+                selectHit(hits[selectedIndex]);
+              }
             }}
             placeholder="Search local SQLite FTS5 index…"
             className="w-full bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
@@ -122,18 +151,21 @@ function GlobalSearchDialog() {
               emptyTitle="No matches found"
               emptyDescription={`No indexed items matched “${query.trim()}”.`}
             >
-              <ul className="space-y-1.5">
-                {hits.map((hit) => (
-                  <li key={`${hit.entity_type}:${hit.entity_id}`}>
+              <ul id="global-search-listbox" role="listbox" aria-label="Search results" className="space-y-1.5">
+                {hits.map((hit, idx) => (
+                  <li key={`${hit.entity_type}:${hit.entity_id}`} role="none">
                     <button
+                      id={optionDomId(idx)}
                       type="button"
-                      onClick={() => {
-                        if (VALID_NAV_IDS.has(hit.route_link)) {
-                          setActiveNav(hit.route_link as NavId);
-                        }
-                        setOpen(false);
-                      }}
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3 text-left hover:border-[var(--border-strong)] transition-colors"
+                      role="option"
+                      aria-selected={idx === selectedIndex}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => selectHit(hit)}
+                      className={
+                        idx === selectedIndex
+                          ? "w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-left transition-colors"
+                          : "w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3 text-left hover:border-[var(--border-strong)] transition-colors"
+                      }
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-medium text-[var(--text-primary)] truncate">
@@ -156,4 +188,13 @@ function GlobalSearchDialog() {
       </div>
     </div>
   );
+}
+
+function stateReady(
+  loading: boolean,
+  error: AppError | null,
+  query: string,
+  hits: SearchHit[],
+): boolean {
+  return !loading && !error && Boolean(query.trim()) && hits.length > 0;
 }

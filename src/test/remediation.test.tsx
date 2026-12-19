@@ -7,16 +7,18 @@ import {
   normalizeShortcut,
   parseShortcut,
 } from "@/lib/shortcuts";
-import { DEFAULT_SETTINGS, useAppStore } from "@/stores/appStore";
+import { DEFAULT_SETTINGS, resetStoreInternals, useAppStore } from "@/stores/appStore";
 
 function resetStore() {
+  const fresh = structuredClone(DEFAULT_SETTINGS);
+  resetStoreInternals(fresh);
   useAppStore.setState({
     activeNav: "home",
     activeSettingsSection: "general",
     commandLauncherOpen: false,
     globalSearchOpen: false,
     notificationsOpen: false,
-    settings: structuredClone(DEFAULT_SETTINGS),
+    settings: fresh,
     overview: null,
     platform: null,
     notifications: [],
@@ -165,10 +167,13 @@ describe("M1 Iteration 2 remediation regressions", () => {
       expect(within(nav).getByRole("button", { name: "Chat (Phase 2)" })).toBeVisible();
     });
 
-    // Command Launcher input aria-label and li role=none.
+    // Command Launcher combobox ARIA wiring and li role=none.
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     const launcher = await screen.findByRole("dialog", { name: /command launcher/i });
-    expect(within(launcher).getByRole("textbox", { name: "Search commands" })).toBeVisible();
+    const launcherInput = within(launcher).getByRole("combobox", { name: "Search commands" });
+    expect(launcherInput).toBeVisible();
+    expect(launcherInput).toHaveAttribute("aria-controls", "cmd-launcher-listbox");
+    expect(launcherInput).toHaveAttribute("aria-activedescendant", "cmd-launcher-option-0");
     const listItems = within(launcher).getAllByRole("none");
     expect(listItems.length).toBeGreaterThan(0);
     fireEvent.keyDown(window, { key: "Escape" });
@@ -210,5 +215,192 @@ describe("M1 Iteration 2 remediation regressions", () => {
     expect(await screen.findByText(/NSUserNotificationCenter/i)).toBeVisible();
     expect(screen.getByLabelText("Start")).toBeDisabled();
     expect(screen.getByLabelText("End")).toBeDisabled();
+  });
+
+  it("serializes concurrent settings saves and drops stale operational refreshes", async () => {
+    const order: string[] = [];
+    let releaseFirst!: () => void;
+    const firstDone = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    vi.spyOn(ipc, "saveSettings").mockImplementation(async (s) => {
+      order.push(`start:${s.general.display_name}`);
+      if (s.general.display_name === "First") {
+        await firstDone;
+      }
+      order.push(`end:${s.general.display_name}`);
+      return s;
+    });
+    vi.spyOn(ipc, "getShellOverview").mockRejectedValue({
+      code: "NotInDesktopRuntime",
+      message: "preview",
+      category: "platform",
+      recoverable: false,
+    });
+
+    const base = useAppStore.getState().settings;
+    const p1 = useAppStore.getState().updateSettings({
+      ...base,
+      general: { ...base.general, display_name: "First" },
+    });
+    const p2 = useAppStore.getState().updateSettings({
+      ...base,
+      general: { ...base.general, display_name: "Second" },
+    });
+
+    await waitFor(() => {
+      expect(order).toEqual(["start:First"]);
+    });
+    releaseFirst();
+    await Promise.all([p1, p2]);
+
+    expect(order).toEqual(["start:First", "end:First", "start:Second", "end:Second"]);
+    expect(useAppStore.getState().settings.general.display_name).toBe("Second");
+
+    // Verify stale refreshOperationalState response does not overwrite newer state.
+    let resolveSlow!: (v: Awaited<ReturnType<typeof ipc.getShellOverview>>) => void;
+    const slowOverview = new Promise<Awaited<ReturnType<typeof ipc.getShellOverview>>>((r) => {
+      resolveSlow = r;
+    });
+    const overviewSpy = vi.spyOn(ipc, "getShellOverview");
+    overviewSpy.mockImplementationOnce(() => slowOverview);
+    vi.spyOn(ipc, "listNotifications").mockResolvedValue([]);
+    vi.spyOn(ipc, "listApprovals").mockResolvedValue([]);
+    vi.spyOn(ipc, "listJobs").mockResolvedValue([]);
+
+    const r1 = useAppStore.getState().refreshOperationalState();
+
+    overviewSpy.mockResolvedValueOnce({
+      display_name: "Fresh",
+      pending_approvals: 7,
+      unread_notifications: 3,
+      active_jobs: 1,
+      audit_entries: 4,
+      providers_configured: 0,
+      memory_items_count: 0,
+      projects_count: 0,
+      db_status: {
+        path: "/tmp/juno.db",
+        schema_version: 2,
+        journal_mode: "wal",
+        foreign_keys: true,
+        integrity_ok: true,
+        size_bytes: 4096,
+      },
+      keychain_available: true,
+      keychain_backend: "macos_keychain",
+    });
+    const r2 = useAppStore.getState().refreshOperationalState();
+    await r2;
+
+    resolveSlow({
+      display_name: "Stale",
+      pending_approvals: 0,
+      unread_notifications: 0,
+      active_jobs: 0,
+      audit_entries: 0,
+      providers_configured: 0,
+      memory_items_count: 0,
+      projects_count: 0,
+      db_status: {
+        path: "/tmp/juno.db",
+        schema_version: 2,
+        journal_mode: "wal",
+        foreign_keys: true,
+        integrity_ok: true,
+        size_bytes: 4096,
+      },
+      keychain_available: true,
+      keychain_backend: "macos_keychain",
+    });
+    await r1;
+
+    expect(useAppStore.getState().overview?.display_name).toBe("Fresh");
+    expect(useAppStore.getState().overview?.pending_approvals).toBe(7);
+  });
+
+  it("keeps focus in Global Search when launched from Command Launcher and announces alert counts", async () => {
+    act(() => {
+      useAppStore.setState({
+        overview: {
+          display_name: "You",
+          pending_approvals: 12,
+          unread_notifications: 2,
+          active_jobs: 0,
+          audit_entries: 0,
+          providers_configured: 0,
+          memory_items_count: 0,
+          projects_count: 0,
+          db_status: {
+            path: "/tmp/juno.db",
+            schema_version: 2,
+            journal_mode: "wal",
+            foreign_keys: true,
+            integrity_ok: true,
+            size_bytes: 4096,
+          },
+          keychain_available: false,
+          keychain_backend: "unavailable",
+        },
+        approvals: [],
+        settings: {
+          ...useAppStore.getState().settings,
+          appearance: {
+            ...useAppStore.getState().settings.appearance,
+            right_panel_open: true,
+          },
+        },
+      });
+    });
+
+    render(<App />);
+    expect(
+      screen.getByRole("button", { name: "Notification Center (14 unread or pending)" }),
+    ).toBeVisible();
+    const inspector = screen.getByRole("complementary", { name: "Contextual inspector" });
+    expect(within(inspector).getByText("12")).toBeVisible();
+
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    const launcher = await screen.findByRole("dialog", { name: /command launcher/i });
+    fireEvent.click(within(launcher).getByRole("option", { name: /Open Global Search/i }));
+
+    const searchDialog = await screen.findByRole("dialog", { name: /global search/i });
+    const searchInput = within(searchDialog).getByRole("combobox", { name: "Search local index" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(searchInput);
+    });
+  });
+
+  it("ignores empty intermediate time edits in Notifications quiet hours", async () => {
+    const saveSpy = vi.spyOn(ipc, "saveSettings").mockImplementation(async (s) => s);
+    act(() => {
+      useAppStore.setState({
+        activeNav: "settings",
+        activeSettingsSection: "notifications",
+        settings: {
+          ...useAppStore.getState().settings,
+          notifications: {
+            ...useAppStore.getState().settings.notifications,
+            native_enabled: true,
+            quiet_hours_enabled: true,
+          },
+        },
+      });
+    });
+
+    render(<App />);
+    const startInput = await screen.findByLabelText("Start");
+    fireEvent.change(startInput, { target: { value: "" } });
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(startInput, { target: { value: "23:15" } });
+    await waitFor(() => {
+      expect(saveSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notifications: expect.objectContaining({ quiet_hours_start: "23:15" }),
+        }),
+      );
+    });
   });
 });

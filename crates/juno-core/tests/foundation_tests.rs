@@ -538,3 +538,73 @@ fn analytics_zero_state_and_real_sql_aggregation() {
     assert_eq!(summary.unknown_cost_events, 1);
     assert_eq!(summary.avg_latency_ms, Some(300.0));
 }
+
+#[test]
+fn update_status_never_overwrites_terminal_job_states() {
+    let (_dir, core) = boot_temp_core();
+    let job = core
+        .jobs
+        .create_job(
+            "test",
+            "terminal-guard",
+            JobStatus::Running,
+            serde_json::json!({}),
+        )
+        .expect("create job");
+
+    core.jobs.cancel(&job.id).expect("cancel job");
+    core.jobs
+        .update_status(&job.id, JobStatus::Running, 0.75, None)
+        .expect("stale update must not fail");
+
+    let after = core.jobs.get(&job.id).expect("get").expect("exists");
+    assert_eq!(after.status, JobStatus::Cancelled);
+    assert_eq!(after.progress, 0.0);
+
+    // Unknown job ID still returns NotFound.
+    assert!(
+        core.jobs
+            .update_status("missing-job-id", JobStatus::Running, 0.1, None)
+            .is_err()
+    );
+}
+
+#[tokio::test]
+async fn spawn_supervised_registers_control_handle_before_publishing_event() {
+    let (_dir, core) = boot_temp_core();
+    let mut rx = core.events.subscribe();
+
+    let job = core
+        .jobs
+        .spawn_supervised(
+            "test",
+            "immediate-cancel",
+            |handle, _runner, _id| async move {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                assert!(
+                    handle.is_cancelled(),
+                    "expected RunHandle to be cancellable immediately upon JobUpdated"
+                );
+                Ok(())
+            },
+        )
+        .expect("spawn job");
+
+    // First JobUpdated for this job must already have a live RunHandle registered.
+    loop {
+        match rx.recv().await.expect("event") {
+            juno_core::events::DomainEvent::JobUpdated { job_id, status, .. }
+                if job_id == job.id && status == "running" =>
+            {
+                assert!(core.controls.get(&job.id).is_some());
+                core.jobs.cancel(&job.id).expect("cancel immediately");
+                break;
+            }
+            _ => continue,
+        }
+    }
+
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    let final_job = core.jobs.get(&job.id).expect("get").expect("exists");
+    assert_eq!(final_job.status, JobStatus::Cancelled);
+}

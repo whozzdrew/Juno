@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { ipc, toAppError } from "@/lib/ipc";
@@ -25,22 +25,26 @@ export function SecuritySection() {
   const approvals = useAppStore((s) => s.approvals);
   const decideApproval = useAppStore((s) => s.decideApproval);
   const refreshOperationalState = useAppStore((s) => s.refreshOperationalState);
+  const fetchSeqRef = useRef(0);
 
   const fetchAll = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
     try {
       const [d, r, a] = await Promise.all([
         ipc.listPermissionDomains(),
         ipc.listPermissionRules(false),
         ipc.listAuditLogs(undefined, 50),
       ]);
+      if (seq !== fetchSeqRef.current) return;
       setDomains(d);
       setRules(r);
       setAudits(a);
       setError(null);
     } catch (err) {
+      if (seq !== fetchSeqRef.current) return;
       setError(toAppError(err));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   }, []);
 
@@ -51,14 +55,14 @@ export function SecuritySection() {
   }, [fetchAll]);
 
   useEffect(() => {
-    let cancelled = false;
+    const seq = ++fetchSeqRef.current;
     Promise.all([
       ipc.listPermissionDomains(),
       ipc.listPermissionRules(false),
       ipc.listAuditLogs(undefined, 50),
     ])
       .then(([d, r, a]) => {
-        if (!cancelled) {
+        if (seq === fetchSeqRef.current) {
           setDomains(d);
           setRules(r);
           setAudits(a);
@@ -66,13 +70,13 @@ export function SecuritySection() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(toAppError(err));
+        if (seq === fetchSeqRef.current) setError(toAppError(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (seq === fetchSeqRef.current) setLoading(false);
       });
     return () => {
-      cancelled = true;
+      fetchSeqRef.current += 1;
     };
   }, []);
 

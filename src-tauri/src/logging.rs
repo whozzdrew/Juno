@@ -186,14 +186,14 @@ pub fn init_logging(
         .is_ok();
 
     // Install secret-redacted panic hook writing panic.log FIRST (with 256 KiB rotation).
+    // Never forward raw PanicHookInfo to the default hook because panic payloads may carry secrets.
     let panic_redactor = redactor;
     let panic_dir = logs_dir.to_path_buf();
-    let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         let msg = panic_redactor.redact(&info.to_string());
         write_panic_log(&panic_dir, &msg);
         tracing::error!(target: "juno::panic", "{msg}");
-        default_hook(info);
+        let _ = writeln!(io::stderr(), "Juno panic (redacted): {msg}");
     }));
 
     LogController {

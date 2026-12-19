@@ -3,17 +3,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import App from "@/App";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { ipc } from "@/lib/ipc";
-import { DEFAULT_SETTINGS, useAppStore } from "@/stores/appStore";
+import { DEFAULT_SETTINGS, resetStoreInternals, useAppStore } from "@/stores/appStore";
 import { NAV_ITEMS, SETTINGS_SECTIONS } from "@/types/nav";
 
 function resetStore() {
+  const fresh = structuredClone(DEFAULT_SETTINGS);
+  resetStoreInternals(fresh);
   useAppStore.setState({
     activeNav: "home",
     activeSettingsSection: "general",
     commandLauncherOpen: false,
     globalSearchOpen: false,
     notificationsOpen: false,
-    settings: structuredClone(DEFAULT_SETTINGS),
+    settings: fresh,
     overview: null,
     platform: null,
     notifications: [],
@@ -133,7 +135,7 @@ describe("Juno desktop shell (Phase 1)", () => {
     fireEvent.keyDown(window, { key: "k", metaKey: true });
 
     const dialog = await screen.findByRole("dialog", { name: /command launcher/i });
-    const input = within(dialog).getByRole("textbox");
+    const input = within(dialog).getByRole("combobox", { name: "Search commands" });
 
     fireEvent.change(input, { target: { value: "storage" } });
     expect(within(dialog).getByRole("option", { name: /Settings: Storage/i })).toBeVisible();

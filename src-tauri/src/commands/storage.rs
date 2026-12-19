@@ -149,6 +149,9 @@ pub async fn save_export_file(
 }
 
 fn write_file_atomic(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
     let parent = dest
         .parent()
         .ok_or_else(|| AppError::validation("Export path must have a parent directory"))?;
@@ -156,7 +159,6 @@ fn write_file_atomic(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| AppError::validation("Export path must include a file name"))?;
-    let tmp_path = parent.join(format!(".{file_name}.tmp_{}", std::process::id()));
 
     struct Guard {
         path: std::path::PathBuf,
@@ -170,11 +172,25 @@ fn write_file_atomic(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
         }
     }
 
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp_path)?;
+    let pid = std::process::id();
+    let mut attempt = 0u32;
+    let (tmp_path, mut file) = loop {
+        let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let nanos = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+        let candidate = parent.join(format!(".{file_name}.tmp_{pid}_{nanos}_{seq}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => break (candidate, f),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && attempt < 16 => {
+                attempt += 1;
+            }
+            Err(e) => return Err(e.into()),
+        }
+    };
+
     let mut guard = Guard {
         path: tmp_path,
         armed: true,
@@ -184,6 +200,10 @@ fn write_file_atomic(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
     drop(file);
     std::fs::rename(&guard.path, dest)?;
     guard.armed = false;
+    #[cfg(unix)]
+    if let Ok(dir) = std::fs::File::open(parent) {
+        let _ = dir.sync_all();
+    }
     Ok(())
 }
 

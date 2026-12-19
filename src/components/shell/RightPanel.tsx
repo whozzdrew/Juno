@@ -52,7 +52,7 @@ export function RightPanel() {
               Pending approvals
             </p>
             <span className="text-[11px] font-mono text-[var(--text-secondary)]">
-              {overview ? approvals.length : "—"}
+              {overview ? overview.pending_approvals : "—"}
             </span>
           </div>
           {!overview ? (
