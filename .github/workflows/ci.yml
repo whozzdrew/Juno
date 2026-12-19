@@ -98,8 +98,8 @@ jobs:
         run: npx tauri build --target aarch64-apple-darwin --bundles app,dmg
       - name: Verify .app, .dmg, codesign, entitlements & Info.plist
         run: |
-          APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Juno.app"
-          DMG_DIR="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
+          APP_PATH="target/aarch64-apple-darwin/release/bundle/macos/Juno.app"
+          DMG_DIR="target/aarch64-apple-darwin/release/bundle/dmg"
           test -d "$APP_PATH"
           ls -lh "$DMG_DIR"/*.dmg
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
@@ -109,7 +109,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: juno-macos-arm64-dmg
-          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
   release:
