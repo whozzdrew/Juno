@@ -190,17 +190,37 @@ fn write_file_atomic(dest: &Path, bytes: &[u8]) -> Result<(), AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::stub::StubPlatformBridge;
     use juno_core::CoreConfig;
     use juno_core::credentials::{InMemorySecretStore, SecretStore};
+    use juno_core::platform::PlatformCapabilities;
     use std::sync::Arc;
+
+    struct TestPlatformBridge;
+
+    impl PlatformBridge for TestPlatformBridge {
+        fn capabilities(&self) -> PlatformCapabilities {
+            PlatformCapabilities {
+                os: std::env::consts::OS.to_owned(),
+                arch: std::env::consts::ARCH.to_owned(),
+                os_version: "test".to_owned(),
+                is_macos: false,
+                keychain_available: false,
+                keychain_backend: "in_memory_test".to_owned(),
+                capabilities: Vec::new(),
+            }
+        }
+
+        fn check_keychain_available(&self) -> bool {
+            false
+        }
+    }
 
     #[test]
     fn build_diagnostics_export_honors_privacy_toggle() {
         let dir = tempfile::TempDir::new().expect("tempdir");
         let store: Arc<dyn SecretStore> = Arc::new(InMemorySecretStore::new());
         let core = JunoCore::boot(CoreConfig::new(dir.path()), store).expect("boot");
-        let platform = StubPlatformBridge::new();
+        let platform = TestPlatformBridge;
 
         // Default true -> includes all diagnostic sections.
         let full_raw = build_diagnostics_export(&core, &platform).expect("full export");
