@@ -3,6 +3,7 @@ use chrono::Utc;
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use std::path::Path;
+use uuid::Uuid;
 
 pub struct Migration {
     pub version: i64,
@@ -11,11 +12,18 @@ pub struct Migration {
 }
 
 /// Compile-time embedded forward-only migration list (zero runtime path issues inside `.app` bundles).
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    name: "0001_p1_foundation",
-    sql: include_str!("../../migrations/0001_p1_foundation.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        name: "0001_p1_foundation",
+        sql: include_str!("../../migrations/0001_p1_foundation.sql"),
+    },
+    Migration {
+        version: 2,
+        name: "0002_p1_audit_integrity",
+        sql: include_str!("../../migrations/0002_p1_audit_integrity.sql"),
+    },
+];
 
 pub fn migration_checksum(sql: &str) -> String {
     let mut hasher = Sha256::new();
@@ -49,6 +57,17 @@ pub fn run_migrations(
         for row in rows {
             let (ver, sum) = row?;
             applied_versions.insert(ver, sum);
+        }
+    }
+
+    let max_known = MIGRATIONS.iter().map(|m| m.version).max().unwrap_or(0);
+    for ver in applied_versions.keys() {
+        if *ver > max_known {
+            tracing::warn!(
+                applied_version = ver,
+                max_known_version = max_known,
+                "Database contains a migration version newer than this Juno build"
+            );
         }
     }
 
@@ -118,22 +137,33 @@ fn has_user_tables(conn: &Connection) -> AppResult<bool> {
     Ok(count > 0)
 }
 
+/// Writes `VACUUM INTO` to a unique sibling temp file and renames atomically into `dest`,
+/// never destroying an existing backup if `VACUUM INTO` fails.
 pub fn vacuum_into(conn: &Connection, dest: &Path) -> AppResult<()> {
-    if dest.exists() {
-        std::fs::remove_file(dest)?;
+    let file_name = dest
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| AppError::validation("Backup destination must include a file name"))?;
+    let tmp_path = dest.with_file_name(format!(".{file_name}.tmp_{}", Uuid::now_v7()));
+    let escaped = tmp_path.to_string_lossy().replace('\'', "''");
+
+    let vacuum_res = conn.execute_batch(&format!("VACUUM INTO '{escaped}';"));
+    if let Err(err) = vacuum_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(AppError::from(err));
     }
-    let escaped = dest.to_string_lossy().replace('\'', "''");
-    conn.execute_batch(&format!("VACUUM INTO '{escaped}';"))?;
+    if let Err(err) = std::fs::rename(&tmp_path, dest) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(AppError::from(err));
+    }
     Ok(())
 }
 
 pub fn current_schema_version(conn: &Connection) -> AppResult<i64> {
-    let ver: i64 = conn
-        .query_row(
-            "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
-            [],
-            |r| r.get(0),
-        )
-        .unwrap_or(0);
+    let ver: i64 = conn.query_row(
+        "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+        [],
+        |r| r.get(0),
+    )?;
     Ok(ver)
 }

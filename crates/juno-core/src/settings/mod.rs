@@ -24,6 +24,17 @@ pub enum LogLevel {
     Debug,
 }
 
+impl LogLevel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warn => "warn",
+            Self::Info => "info",
+            Self::Debug => "debug",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GeneralSettings {
     pub display_name: String,
@@ -132,22 +143,32 @@ impl Default for AppSettings {
 impl AppSettings {
     pub fn validate(&self) -> AppResult<()> {
         let name = self.general.display_name.trim();
-        if name.is_empty() || name.len() > 64 {
+        let char_count = name.chars().count();
+        if char_count == 0 || char_count > 64 {
             return Err(AppError::validation(
                 "Display name must be between 1 and 64 characters",
+            ));
+        }
+        if !self.privacy.redact_logs {
+            return Err(AppError::validation(
+                "Secret redaction is always enforced and cannot be disabled",
             ));
         }
         validate_hhmm(&self.notifications.quiet_hours_start)?;
         validate_hhmm(&self.notifications.quiet_hours_end)?;
 
-        // Detect duplicate in-app shortcut bindings.
+        // Detect invalid syntax and canonical duplicate in-app shortcut bindings.
         let mut seen = std::collections::HashMap::<String, String>::new();
         for (action, chord) in &self.shortcuts.bindings {
             let trimmed = chord.trim();
             if trimmed.is_empty() {
                 continue;
             }
-            let normalized = trimmed.to_ascii_lowercase();
+            let normalized = normalize_shortcut(trimmed).ok_or_else(|| {
+                AppError::validation(format!(
+                    "Invalid shortcut syntax '{trimmed}' for '{action}'"
+                ))
+            })?;
             if let Some(existing_action) = seen.insert(normalized, action.clone()) {
                 return Err(AppError::validation(format!(
                     "Shortcut '{trimmed}' conflicts between '{existing_action}' and '{action}'"
@@ -158,9 +179,113 @@ impl AppSettings {
     }
 }
 
+fn normalize_shortcut(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let ends_with_plus = trimmed.ends_with("++") || trimmed == "+";
+    let body = if trimmed == "+" {
+        ""
+    } else if let Some(stripped) = trimmed.strip_suffix("++") {
+        stripped
+    } else {
+        trimmed
+    };
+
+    let mut mod_k = false;
+    let mut meta_k = false;
+    let mut ctrl_k = false;
+    let mut alt_k = false;
+    let mut shift_k = false;
+    let mut key: Option<String> = if ends_with_plus {
+        Some("+".to_owned())
+    } else {
+        None
+    };
+
+    if !body.is_empty() {
+        for part in body.split('+') {
+            let token = part.trim().to_ascii_lowercase();
+            if token.is_empty() {
+                return None;
+            }
+            match token.as_str() {
+                "mod" => {
+                    if mod_k {
+                        return None;
+                    }
+                    mod_k = true;
+                }
+                "cmd" | "meta" | "command" => {
+                    if meta_k {
+                        return None;
+                    }
+                    meta_k = true;
+                }
+                "ctrl" | "control" => {
+                    if ctrl_k {
+                        return None;
+                    }
+                    ctrl_k = true;
+                }
+                "alt" | "option" | "opt" => {
+                    if alt_k {
+                        return None;
+                    }
+                    alt_k = true;
+                }
+                "shift" => {
+                    if shift_k {
+                        return None;
+                    }
+                    shift_k = true;
+                }
+                other => {
+                    if key.is_some() {
+                        return None;
+                    }
+                    let mapped = match other {
+                        "plus" => "+",
+                        "space" => " ",
+                        "comma" => ",",
+                        _ => other,
+                    };
+                    key = Some(mapped.to_owned());
+                }
+            }
+        }
+    }
+
+    let final_key = key?;
+    let mut parts = Vec::new();
+    if mod_k {
+        parts.push("mod");
+    }
+    if ctrl_k {
+        parts.push("ctrl");
+    }
+    if meta_k {
+        parts.push("meta");
+    }
+    if alt_k {
+        parts.push("alt");
+    }
+    if shift_k {
+        parts.push("shift");
+    }
+    parts.push(&final_key);
+    Some(parts.join("+"))
+}
+
 fn validate_hhmm(value: &str) -> AppResult<()> {
     let parts: Vec<&str> = value.split(':').collect();
-    if parts.len() != 2 {
+    if parts.len() != 2
+        || parts[0].len() != 2
+        || parts[1].len() != 2
+        || !parts[0].bytes().all(|b| b.is_ascii_digit())
+        || !parts[1].bytes().all(|b| b.is_ascii_digit())
+    {
         return Err(AppError::validation(format!(
             "Invalid time '{value}', expected HH:MM"
         )));
@@ -188,6 +313,20 @@ const SETTINGS_KEYS: &[&str] = &[
     "advanced",
 ];
 
+fn parse_section<T: for<'de> Deserialize<'de>>(key: &str, json: &str) -> Option<T> {
+    match serde_json::from_str::<T>(json) {
+        Ok(val) => Some(val),
+        Err(err) => {
+            tracing::warn!(
+                section = %key,
+                error = %err,
+                "Corrupt settings JSON in SQLite; using defaults for this section"
+            );
+            None
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct SettingsService {
     db: Database,
@@ -213,32 +352,32 @@ impl SettingsService {
             if let Some(json) = raw {
                 match *key {
                     "general" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.general = v;
                         }
                     }
                     "appearance" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.appearance = v;
                         }
                     }
                     "notifications" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.notifications = v;
                         }
                     }
                     "privacy" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.privacy = v;
                         }
                     }
                     "shortcuts" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.shortcuts = v;
                         }
                     }
                     "advanced" => {
-                        if let Ok(v) = serde_json::from_str(&json) {
+                        if let Some(v) = parse_section(key, &json) {
                             settings.advanced = v;
                         }
                     }
@@ -246,6 +385,8 @@ impl SettingsService {
                 }
             }
         }
+        // Always-on security invariant: even a hand-edited DB row cannot report redaction disabled.
+        settings.privacy.redact_logs = true;
         Ok(settings)
     }
 

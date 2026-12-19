@@ -84,7 +84,11 @@ impl Database {
         let journal_mode: String = conn.query_row("PRAGMA journal_mode", [], |r| r.get(0))?;
         let fk_val: i64 = conn.query_row("PRAGMA foreign_keys", [], |r| r.get(0))?;
         let integrity: String = conn.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
-        let size_bytes = std::fs::metadata(&self.path).map(|m| m.len()).unwrap_or(0);
+        let size_bytes = if self.path == Path::new(":memory:") {
+            0
+        } else {
+            std::fs::metadata(&self.path)?.len()
+        };
         Ok(DbStatus {
             path: self.path.to_string_lossy().into_owned(),
             schema_version,
@@ -101,11 +105,13 @@ impl Database {
         }
         std::fs::create_dir_all(&self.backups_dir)?;
         let ts = Utc::now().format("%Y%m%dT%H%M%S_%3fZ");
-        let filename = format!("juno_backup_{ts}.db");
+        let suffix = uuid::Uuid::now_v7().simple().to_string();
+        let short_suffix = &suffix[suffix.len() - 8..];
+        let filename = format!("juno_backup_{ts}_{short_suffix}.db");
         let dest = self.backups_dir.join(&filename);
         let conn = self.lock()?;
         migrations::vacuum_into(&conn, &dest)?;
-        let size_bytes = std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
+        let size_bytes = std::fs::metadata(&dest)?.len();
         Ok(BackupInfo {
             filename,
             path: dest.to_string_lossy().into_owned(),
@@ -151,7 +157,15 @@ impl Database {
     /// Checkpoints WAL cleanly on graceful shutdown.
     pub fn flush_wal(&self) -> AppResult<()> {
         let conn = self.lock()?;
-        let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+        let (busy, log, checkpointed): (i64, i64, i64) =
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+        if busy != 0 {
+            return Err(AppError::storage(format!(
+                "SQLite WAL checkpoint busy (busy={busy}, log={log}, checkpointed={checkpointed})"
+            )));
+        }
         Ok(())
     }
 }

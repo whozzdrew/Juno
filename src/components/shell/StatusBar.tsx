@@ -27,16 +27,16 @@ export function StatusBar() {
           </span>
         </span>
         <span className="hidden sm:inline tabular-nums">
-          {overview?.active_jobs ?? 0} active jobs
+          {overview ? `${overview.active_jobs} active jobs` : "— active jobs"}
         </span>
         <span className="hidden sm:inline tabular-nums">
-          {overview?.pending_approvals ?? 0} pending approvals
+          {overview ? `${overview.pending_approvals} pending approvals` : "— pending approvals"}
         </span>
       </div>
 
       <div className="flex items-center gap-4 shrink-0">
         <span className="hidden md:inline">
-          {overview?.providers_configured ?? 0} providers
+          {overview ? `${overview.providers_configured} providers` : "— providers"}
         </span>
         <span className="font-mono text-[10.5px]">
           {platform ? platform.os_version : "desktop target: macOS"}

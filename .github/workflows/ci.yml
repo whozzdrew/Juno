@@ -94,9 +94,10 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test workspace on macOS
         run: cargo test --workspace
+      # Apple Silicon (arm64) only today; Intel x86_64/universal tracked for Phase 10 (docs/SPEC.md §29).
       - name: Build Juno.app and .dmg (arm64)
         run: npx tauri build --target aarch64-apple-darwin --bundles app,dmg
-      - name: Verify .app, .dmg, codesign, entitlements & Info.plist
+      - name: Verify .app, .dmg, codesign, entitlements, Info.plist & SHA-256
         run: |
           APP_PATH="target/aarch64-apple-darwin/release/bundle/macos/Juno.app"
           DMG_DIR="target/aarch64-apple-darwin/release/bundle/dmg"
@@ -105,11 +106,14 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$APP_PATH"
           codesign -d --entitlements :- "$APP_PATH"
           plutil -p "$APP_PATH/Contents/Info.plist"
-      - name: Upload macOS .dmg artifact
+          (cd "$DMG_DIR" && shasum -a 256 *.dmg | tee SHA256SUMS.txt)
+      - name: Upload macOS .dmg and SHA256SUMS artifacts
         uses: actions/upload-artifact@v7
         with:
           name: juno-macos-arm64-dmg
-          path: target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          path: |
+            target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+            target/aarch64-apple-darwin/release/bundle/dmg/SHA256SUMS.txt
           if-no-files-found: error
 
   release:
@@ -125,11 +129,11 @@ jobs:
         with:
           name: juno-macos-arm64-dmg
           path: artifacts
-      - name: Generate SHA-256 checksums
+      - name: Verify SHA-256 checksums
         run: |
           cd artifacts
-          sha256sum *.dmg > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -138,4 +142,4 @@ jobs:
             --draft \
             --generate-notes \
             --title "Juno ${GITHUB_REF_NAME}" \
-            --notes "Ad-hoc signed macOS arm64 build (unsigned/unnotarized). On macOS 15+, open via System Settings → Privacy & Security → Open Anyway (or \`xattr -dr com.apple.quarantine /Applications/Juno.app\`)."
+            --notes "Ad-hoc signed Apple Silicon (arm64) macOS build (unsigned/unnotarized; Intel x86_64/universal tracked for Phase 10). On macOS 15+, open via System Settings → Privacy & Security → Open Anyway (or \`xattr -dr com.apple.quarantine /Applications/Juno.app\`)."

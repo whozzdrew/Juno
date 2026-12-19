@@ -52,10 +52,14 @@ export function RightPanel() {
               Pending approvals
             </p>
             <span className="text-[11px] font-mono text-[var(--text-secondary)]">
-              {approvals.length}
+              {overview ? approvals.length : "—"}
             </span>
           </div>
-          {approvals.length === 0 ? (
+          {!overview ? (
+            <div className="mt-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-muted)]">
+              Waiting for desktop backend connection.
+            </div>
+          ) : approvals.length === 0 ? (
             <div className="mt-2.5 flex items-start gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs text-[var(--text-secondary)]">
               <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--success)] mt-0.5" />
               <span>No approval requests awaiting review.</span>
@@ -107,7 +111,7 @@ export function RightPanel() {
             <div className="flex justify-between gap-2">
               <dt className="text-[var(--text-muted)]">Keychain</dt>
               <dd className="text-[var(--text-primary)] font-mono">
-                {platform?.keychain_available ? "available" : "unavailable"}
+                {platform ? (platform.keychain_available ? "available" : "unavailable") : "—"}
               </dd>
             </div>
             <div className="flex justify-between gap-2">
@@ -119,7 +123,7 @@ export function RightPanel() {
             <div className="flex justify-between gap-2">
               <dt className="text-[var(--text-muted)]">Audit entries</dt>
               <dd className="text-[var(--text-primary)] font-mono tabular-nums">
-                {overview?.audit_entries ?? 0}
+                {overview ? overview.audit_entries : "—"}
               </dd>
             </div>
           </dl>

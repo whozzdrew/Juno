@@ -35,8 +35,10 @@ pub fn setup_tray(app: &AppHandle, core: Arc<JunoCore>) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW_ITEM_ID => toggle_main_window(app),
             QUIT_ITEM_ID => {
-                if let Some(state) = app.try_state::<crate::state::AppState>() {
-                    state.core.shutdown();
+                if let Some(state) = app.try_state::<crate::state::AppState>()
+                    && let Err(err) = state.core.shutdown()
+                {
+                    tracing::warn!(error = %err, "WAL flush failed during tray quit");
                 }
                 app.exit(0);
             }
@@ -67,14 +69,28 @@ pub struct TrayStatusHandle {
 }
 
 pub fn refresh_status(app: &AppHandle, core: &JunoCore) {
-    if let Some(handle) = app.try_state::<TrayStatusHandle>() {
-        let _ = handle.item.set_text(format_status_text(core));
+    if let Some(handle) = app.try_state::<TrayStatusHandle>()
+        && let Err(err) = handle.item.set_text(format_status_text(core))
+    {
+        tracing::warn!(error = %err, "Failed to update tray status menu text");
     }
 }
 
 fn format_status_text(core: &JunoCore) -> String {
-    let pending = core.approvals.pending_count().unwrap_or(0);
-    let jobs = core.jobs.active_count().unwrap_or(0);
+    let pending = match core.approvals.pending_count() {
+        Ok(n) => n.to_string(),
+        Err(err) => {
+            tracing::warn!(error = %err, "Failed to read pending approvals count for tray");
+            "?".to_owned()
+        }
+    };
+    let jobs = match core.jobs.active_count() {
+        Ok(n) => n.to_string(),
+        Err(err) => {
+            tracing::warn!(error = %err, "Failed to read active jobs count for tray");
+            "?".to_owned()
+        }
+    };
     format!("Status: {jobs} active jobs · {pending} pending approvals")
 }
 
@@ -82,12 +98,26 @@ fn toggle_main_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
-    let visible = window.is_visible().unwrap_or(false);
+    let visible = match window.is_visible() {
+        Ok(v) => v,
+        Err(err) => {
+            tracing::warn!(error = %err, "Failed to query main window visibility");
+            return;
+        }
+    };
     if visible {
-        let _ = window.hide();
+        if let Err(err) = window.hide() {
+            tracing::warn!(error = %err, "Failed to hide main window");
+        }
     } else {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        if let Err(err) = window.show() {
+            tracing::warn!(error = %err, "Failed to show main window");
+        }
+        if let Err(err) = window.unminimize() {
+            tracing::warn!(error = %err, "Failed to unminimize main window");
+        }
+        if let Err(err) = window.set_focus() {
+            tracing::warn!(error = %err, "Failed to focus main window");
+        }
     }
 }

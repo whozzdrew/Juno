@@ -14,20 +14,9 @@ import { AnalyticsView } from "@/features/analytics/AnalyticsView";
 import { HomeView } from "@/features/home/HomeView";
 import { SettingsView } from "@/features/settings/SettingsView";
 import { ipc } from "@/lib/ipc";
+import { isEditableTarget, matchesShortcut, SHORTCUT_ACTIONS } from "@/lib/shortcuts";
 import { applyThemeToDocument, useAppStore } from "@/stores/appStore";
-import { NAV_ITEMS, type NavId } from "@/types/nav";
-
-const DIGIT_NAV_MAP: Record<string, NavId> = {
-  "1": "home",
-  "2": "chat",
-  "3": "agents",
-  "4": "swarms",
-  "5": "chains",
-  "6": "workflows",
-  "7": "computer",
-  "8": "browser",
-  "9": "analytics",
-};
+import { NAV_ITEMS } from "@/types/nav";
 
 export function App() {
   const activeNav = useAppStore((s) => s.activeNav);
@@ -43,16 +32,23 @@ export function App() {
     void bootstrap();
   }, [bootstrap]);
 
-  // Listen to live backend domain events pushed over Tauri IPC.
+  // Listen to live backend domain events and lag resync signals over Tauri IPC.
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void ipc.subscribeDomainEvents(() => {
-      if (!disposed) void refreshOperationalState();
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    });
+    void ipc
+      .subscribeDomainEvents(
+        () => {
+          if (!disposed) void refreshOperationalState();
+        },
+        () => {
+          if (!disposed) void refreshOperationalState();
+        },
+      )
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
     return () => {
       disposed = true;
       unlisten?.();
@@ -69,11 +65,10 @@ export function App() {
     return () => mq.removeEventListener("change", listener);
   }, [theme]);
 
-  // Global in-app keyboard navigation (Cmd+K, Cmd+Shift+F, Cmd+1..9, Cmd+,, Cmd+B, Escape).
+  // Global in-app keyboard navigation driven live from settings.shortcuts.bindings.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const store = useAppStore.getState();
-      const mod = e.metaKey || e.ctrlKey;
 
       if (e.key === "Escape") {
         if (store.commandLauncherOpen) store.setCommandLauncherOpen(false);
@@ -82,26 +77,36 @@ export function App() {
         return;
       }
 
-      if (!mod) return;
-      const lower = e.key.toLowerCase();
-      if (lower === "k" && !e.shiftKey) {
+      if (
+        e.target instanceof HTMLElement &&
+        e.target.dataset["shortcutEditor"] === "true"
+      ) {
+        return;
+      }
+
+      const editable = isEditableTarget(e.target);
+      const hasModifier = e.metaKey || e.ctrlKey || e.altKey;
+      if (editable && !hasModifier) {
+        return;
+      }
+
+      const bindings = store.settings.shortcuts.bindings;
+      for (const action of SHORTCUT_ACTIONS) {
+        if (editable && action.skipInEditable) continue;
+        const chord = bindings[action.id];
+        if (!chord || !matchesShortcut(e, chord)) continue;
+
         e.preventDefault();
-        store.setCommandLauncherOpen(!store.commandLauncherOpen);
-      } else if (lower === "f" && e.shiftKey) {
-        e.preventDefault();
-        store.setGlobalSearchOpen(!store.globalSearchOpen);
-      } else if (e.key === ",") {
-        e.preventDefault();
-        store.setActiveNav("settings");
-      } else if (lower === "b" && !e.shiftKey) {
-        e.preventDefault();
-        void store.toggleSidebar();
-      } else if (!e.shiftKey && DIGIT_NAV_MAP[e.key]) {
-        const target = DIGIT_NAV_MAP[e.key];
-        if (target) {
-          e.preventDefault();
-          store.setActiveNav(target);
+        if (action.id === "command_launcher") {
+          store.setCommandLauncherOpen(!store.commandLauncherOpen);
+        } else if (action.id === "global_search") {
+          store.setGlobalSearchOpen(!store.globalSearchOpen);
+        } else if (action.id === "toggle_sidebar") {
+          void store.toggleSidebar();
+        } else if (action.nav) {
+          store.setActiveNav(action.nav);
         }
+        return;
       }
     };
 

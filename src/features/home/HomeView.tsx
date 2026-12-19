@@ -18,33 +18,41 @@ export function HomeView() {
   const metrics = [
     {
       label: "Pending approvals",
-      value: String(overview?.pending_approvals ?? 0),
-      note: overview?.pending_approvals ? "Awaiting review" : "Queue clear",
+      value: overview ? String(overview.pending_approvals) : "—",
+      note: overview
+        ? overview.pending_approvals > 0
+          ? "Awaiting review"
+          : "Queue clear"
+        : "Waiting for backend",
     },
     {
       label: "Active jobs",
-      value: String(overview?.active_jobs ?? 0),
-      note: overview?.active_jobs ? "Running in background" : "Idle",
+      value: overview ? String(overview.active_jobs) : "—",
+      note: overview
+        ? overview.active_jobs > 0
+          ? "Running in background"
+          : "Idle"
+        : "Waiting for backend",
     },
     {
       label: "Providers connected",
-      value: String(overview?.providers_configured ?? 0),
-      note: "Provider setup in Phase 2",
+      value: overview ? String(overview.providers_configured) : "—",
+      note: overview ? "Provider setup in Phase 2" : "Unavailable",
     },
     {
       label: "Audit events",
-      value: String(overview?.audit_entries ?? 0),
-      note: "Hash-chained SQLite log",
+      value: overview ? String(overview.audit_entries) : "—",
+      note: overview ? "Hash-chained SQLite log" : "Unavailable",
     },
     {
       label: "Indexed memories",
-      value: String(overview?.memory_items_count ?? 0),
-      note: "FTS5 ready",
+      value: overview ? String(overview.memory_items_count) : "—",
+      note: overview ? "FTS5 ready" : "Unavailable",
     },
     {
       label: "Projects",
-      value: String(overview?.projects_count ?? 0),
-      note: "Workspaces in Phase 2",
+      value: overview ? String(overview.projects_count) : "—",
+      note: overview ? "Workspaces in Phase 2" : "Unavailable",
     },
   ];
 
@@ -125,7 +133,11 @@ export function HomeView() {
             Live Operational State
           </h3>
           <span className="text-[11px] text-[var(--text-muted)]">
-            {platform ? `${platform.os_version} · Keychain ${platform.keychain_backend}` : "Read from SQLite"}
+            {platform
+              ? `${platform.os_version} · Keychain ${platform.keychain_backend}`
+              : backendError?.code === "NotInDesktopRuntime"
+                ? "Browser preview"
+                : "Backend disconnected"}
           </span>
         </div>
 
@@ -148,7 +160,17 @@ export function HomeView() {
           <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Recent Activity
           </h3>
-          {overview && overview.audit_entries > 0 ? (
+          {!overview ? (
+            <div className="mt-4 py-6 text-center">
+              <p className="text-sm font-medium text-[var(--text-primary)]">
+                Unavailable outside desktop core
+              </p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
+                Launch the Juno desktop app to inspect real SQLite audit activity, jobs, and
+                approvals.
+              </p>
+            </div>
+          ) : overview.audit_entries > 0 ? (
             <p className="mt-3 text-xs text-[var(--text-secondary)]">
               {overview.audit_entries} audit event{overview.audit_entries === 1 ? "" : "s"} recorded
               in the local database. Open Settings → Security to inspect the hash-chained trail.

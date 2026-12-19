@@ -84,13 +84,20 @@ pub struct JunoCore {
 
 impl JunoCore {
     pub fn boot(config: CoreConfig, secrets: Arc<dyn SecretStore>) -> AppResult<Self> {
+        Self::boot_with_redactor(config, secrets, Arc::new(SecretRedactor::new()))
+    }
+
+    pub fn boot_with_redactor(
+        config: CoreConfig,
+        secrets: Arc<dyn SecretStore>,
+        redactor: Arc<SecretRedactor>,
+    ) -> AppResult<Self> {
         let files = FileService::new(&config.app_data_dir)?;
         let db_path = files.root().join(&config.db_filename);
         let backups_dir = files.subdir("backups");
         let db = Database::open(&db_path, backups_dir)?;
 
         let events: Arc<dyn EventBus> = Arc::new(BroadcastEventBus::default());
-        let redactor = Arc::new(SecretRedactor::new());
         let controls = Arc::new(RunControlRegistry::new());
         let audit = AuditLogger::new(db.clone(), redactor.clone(), events.clone());
         let permissions = PermissionManager::new(db.clone(), audit.clone(), events.clone());
@@ -101,7 +108,7 @@ impl JunoCore {
             events.clone(),
         );
         let settings = SettingsService::new(db.clone(), events.clone());
-        let notifications = NotificationService::new(db.clone(), events.clone());
+        let notifications = NotificationService::new(db.clone(), events.clone(), settings.clone());
         let jobs = BackgroundJobRunner::new(db.clone(), controls.clone(), events.clone());
         let analytics = AnalyticsService::new(db.clone());
         let search = SearchService::new(db.clone());
@@ -168,8 +175,8 @@ impl JunoCore {
         })
     }
 
-    pub fn shutdown(&self) {
+    pub fn shutdown(&self) -> AppResult<()> {
         self.controls.cancel_all();
-        let _ = self.db.flush_wal();
+        self.db.flush_wal()
     }
 }

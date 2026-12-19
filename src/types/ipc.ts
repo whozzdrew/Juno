@@ -330,3 +330,10 @@ export interface DomainEventEnvelope {
   type: string;
   payload?: Record<string, unknown>;
 }
+
+export interface LogStatus {
+  active_level: string;
+  env_override: boolean;
+}
+
+export type ExportKind = "settings" | "diagnostics";

@@ -1,4 +1,5 @@
 import { Bell, Command, PanelRight, Search } from "lucide-react";
+import { formatShortcutDisplay } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { NAV_ITEMS } from "@/types/nav";
@@ -8,11 +9,18 @@ export function TopBar() {
   const overview = useAppStore((s) => s.overview);
   const platform = useAppStore((s) => s.platform);
   const rightPanelOpen = useAppStore((s) => s.settings.appearance.right_panel_open);
+  const searchBinding = useAppStore((s) => s.settings.shortcuts.bindings["global_search"] ?? "");
+  const launcherBinding = useAppStore(
+    (s) => s.settings.shortcuts.bindings["command_launcher"] ?? "",
+  );
   const toggleRightPanel = useAppStore((s) => s.toggleRightPanel);
   const setCommandLauncherOpen = useAppStore((s) => s.setCommandLauncherOpen);
   const setGlobalSearchOpen = useAppStore((s) => s.setGlobalSearchOpen);
   const notificationsOpen = useAppStore((s) => s.notificationsOpen);
   const setNotificationsOpen = useAppStore((s) => s.setNotificationsOpen);
+
+  const searchHint = formatShortcutDisplay(searchBinding);
+  const launcherHint = formatShortcutDisplay(launcherBinding);
 
   const currentNav = NAV_ITEMS.find((n) => n.id === activeNav) ?? NAV_ITEMS[0];
   const unreadCount = overview?.unread_notifications ?? 0;
@@ -52,25 +60,31 @@ export function TopBar() {
           type="button"
           onClick={() => setGlobalSearchOpen(true)}
           aria-label="Global Search"
-          title="Global Search (Cmd+Shift+F)"
+          title={searchHint ? `Global Search (${searchHint})` : "Global Search"}
           className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
         >
           <Search className="h-3.5 w-3.5" />
           <span className="hidden md:inline">Search</span>
-          <kbd className="hidden lg:inline font-mono text-[10px] text-[var(--text-muted)]">
-            ⇧⌘F
-          </kbd>
+          {searchHint && (
+            <kbd className="hidden lg:inline font-mono text-[10px] text-[var(--text-muted)]">
+              {searchHint}
+            </kbd>
+          )}
         </button>
 
         <button
           type="button"
           onClick={() => setCommandLauncherOpen(true)}
           aria-label="Command Launcher"
-          title="Command Launcher (Cmd+K)"
+          title={launcherHint ? `Command Launcher (${launcherHint})` : "Command Launcher"}
           className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
         >
           <Command className="h-3.5 w-3.5" />
-          <kbd className="hidden md:inline font-mono text-[10px] text-[var(--text-muted)]">⌘K</kbd>
+          {launcherHint && (
+            <kbd className="hidden md:inline font-mono text-[10px] text-[var(--text-muted)]">
+              {launcherHint}
+            </kbd>
+          )}
         </button>
 
         <button
@@ -87,7 +101,7 @@ export function TopBar() {
         >
           <Bell className="h-4 w-4" />
           {alertBadge > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent-warm)] px-1 text-[9.5px] font-semibold text-[#111113] tabular-nums">
+            <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent-warm)] px-1 text-[9.5px] font-semibold text-[var(--accent-ink)] tabular-nums">
               {alertBadge > 99 ? "99+" : alertBadge}
             </span>
           )}

@@ -12,6 +12,8 @@ import type {
   BackupInfo,
   DomainEventEnvelope,
   DomainPolicySummary,
+  ExportKind,
+  LogStatus,
   NotificationItem,
   PermissionDomain,
   PermissionRule,
@@ -85,6 +87,7 @@ export const ipc = {
   getSettings: () => call<AppSettings>("get_settings"),
   saveSettings: (settings: AppSettings) => call<AppSettings>("save_settings", { settings }),
   resetSettings: () => call<AppSettings>("reset_settings"),
+  getLogStatus: () => call<LogStatus>("get_log_status"),
   exportSettingsJson: () => call<string>("export_settings_json"),
 
   listPermissionDomains: () => call<DomainPolicySummary[]>("list_permission_domains"),
@@ -120,15 +123,32 @@ export const ipc = {
   listBackups: () => call<BackupInfo[]>("list_backups"),
   vacuumDb: () => call<void>("vacuum_db"),
   exportDiagnosticsJson: () => call<string>("export_diagnostics_json"),
+  saveExportFile: (kind: ExportKind) => call<string | null>("save_export_file", { kind }),
 
   subscribeDomainEvents: async (
     handler: (event: DomainEventEnvelope) => void,
+    onLagged?: (missed: number) => void,
   ): Promise<UnlistenFn> => {
     if (!isTauriRuntime()) {
       return () => undefined;
     }
-    return listen<DomainEventEnvelope>("juno://domain-event", (ev) => {
+    const unlistenEvent = await listen<DomainEventEnvelope>("juno://domain-event", (ev) => {
       handler(ev.payload);
     });
+    if (!onLagged) {
+      return unlistenEvent;
+    }
+    try {
+      const unlistenLagged = await listen<{ missed: number }>("juno://events-lagged", (ev) => {
+        onLagged(ev.payload.missed);
+      });
+      return () => {
+        unlistenEvent();
+        unlistenLagged();
+      };
+    } catch (err) {
+      unlistenEvent();
+      throw err;
+    }
   },
 };

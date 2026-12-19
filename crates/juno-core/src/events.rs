@@ -23,8 +23,10 @@ pub enum DomainEvent {
     },
     NotificationCreated {
         notification_id: String,
+        category: String,
         severity: String,
         title: String,
+        body: String,
     },
     NotificationsChanged {
         unread_count: u64,
@@ -64,7 +66,7 @@ impl BroadcastEventBus {
 
 impl Default for BroadcastEventBus {
     fn default() -> Self {
-        Self::new(256)
+        Self::new(1024)
     }
 }
 

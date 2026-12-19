@@ -24,7 +24,6 @@ export interface NavItem {
   group: NavGroup;
   phase: number;
   built: boolean;
-  shortcut?: string;
   summary: string;
   plannedCapabilities: string[];
 }
@@ -37,7 +36,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Workspace",
     phase: 1,
     built: true,
-    shortcut: "Cmd+1",
     summary: "Command center showing real application state, active jobs, and approvals.",
     plannedCapabilities: [],
   },
@@ -47,7 +45,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Workspace",
     phase: 2,
     built: false,
-    shortcut: "Cmd+2",
     summary:
       "Multi-conversation local-first chat with streaming, branching, attachments, model comparison, and slash commands.",
     plannedCapabilities: [
@@ -77,7 +74,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Orchestration",
     phase: 4,
     built: false,
-    shortcut: "Cmd+3",
     summary:
       "Agent Studio and live runtime for specialized autonomous assistants with unique avatars, limits, and versioning.",
     plannedCapabilities: [
@@ -92,7 +88,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Orchestration",
     phase: 5,
     built: false,
-    shortcut: "Cmd+4",
     summary:
       "Multi-agent orchestration coordinating parallel and sequential subtasks with persistent Agent Rooms.",
     plannedCapabilities: [
@@ -107,7 +102,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Orchestration",
     phase: 5,
     built: false,
-    shortcut: "Cmd+5",
     summary:
       "Visual 20-node workflow graph builder with branching, bounded loops, error handlers, and approval checkpoints.",
     plannedCapabilities: [
@@ -122,7 +116,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Orchestration",
     phase: 9,
     built: false,
-    shortcut: "Cmd+6",
     summary:
       "Automation Studio for versioned, scheduled, and trigger-driven background workflows.",
     plannedCapabilities: [
@@ -137,7 +130,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Operate",
     phase: 6,
     built: false,
-    shortcut: "Cmd+7",
     summary:
       "Explicitly permitted native macOS screen capture, accessibility inspection, input control, and AI cursor overlay.",
     plannedCapabilities: [
@@ -152,7 +144,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Operate",
     phase: 7,
     built: false,
-    shortcut: "Cmd+8",
     summary:
       "Built-in multi-tab browser with isolated profiles, DOM extraction, and approval-gated agent automation.",
     plannedCapabilities: [
@@ -228,7 +219,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     plannedCapabilities: [
       "Global, project, agent, and conversation scopes with explicit enable/disable controls",
       "Full inspection, edit, export, and cascading delete (excluded when encrypted)",
-      "Foundation FTS5 index is already live via Global Search (Cmd+Shift+F)",
+      "Foundation FTS5 index is already live via Global Search",
     ],
   },
   {
@@ -237,7 +228,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "System",
     phase: 1,
     built: true,
-    shortcut: "Cmd+9",
     summary: "Real SQLite usage, token, latency, and estimated vs. confirmed cost reporting.",
     plannedCapabilities: [],
   },
@@ -247,7 +237,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "System",
     phase: 1,
     built: true,
-    shortcut: "Cmd+,",
     summary: "All 17 application settings sections with live persistence and honest Phase N states.",
     plannedCapabilities: [],
   },

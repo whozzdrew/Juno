@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { ipc, toAppError } from "@/lib/ipc";
 import { useAppStore } from "@/stores/appStore";
 import type { AppError, SearchHit } from "@/types/ipc";
-import type { NavId } from "@/types/nav";
+import { NAV_ITEMS, type NavId } from "@/types/nav";
+
+const VALID_NAV_IDS = new Set<string>(NAV_ITEMS.map((item) => item.id));
 
 export function GlobalSearchModal() {
   const open = useAppStore((s) => s.globalSearchOpen);
@@ -20,11 +23,10 @@ function GlobalSearchDialog() {
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+  useDialogFocus(dialogRef, inputRef);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -76,6 +78,8 @@ function GlobalSearchDialog() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[14vh] px-4"
       role="dialog"
       aria-modal="true"
@@ -91,6 +95,7 @@ function GlobalSearchDialog() {
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search local index"
             value={query}
             onChange={(e) => handleChange(e.target.value)}
             onKeyDown={(e) => {
@@ -123,7 +128,9 @@ function GlobalSearchDialog() {
                     <button
                       type="button"
                       onClick={() => {
-                        setActiveNav(hit.route_link as NavId);
+                        if (VALID_NAV_IDS.has(hit.route_link)) {
+                          setActiveNav(hit.route_link as NavId);
+                        }
                         setOpen(false);
                       }}
                       className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] p-3 text-left hover:border-[var(--border-strong)] transition-colors"

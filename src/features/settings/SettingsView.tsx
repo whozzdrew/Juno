@@ -1,16 +1,14 @@
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
+import { AdvancedSection } from "@/features/settings/AdvancedSection";
 import {
   AppearanceSection,
   GeneralSection,
 } from "@/features/settings/GeneralAppearanceSections";
+import { KeyboardShortcutsSection } from "@/features/settings/KeyboardShortcutsSection";
+import { NotificationsSection } from "@/features/settings/NotificationsSection";
+import { PrivacySection } from "@/features/settings/PrivacySection";
 import { SecuritySection } from "@/features/settings/SecuritySection";
-import {
-  AdvancedSection,
-  KeyboardShortcutsSection,
-  NotificationsSection,
-  PrivacySection,
-  StorageSection,
-} from "@/features/settings/SystemSections";
+import { StorageSection } from "@/features/settings/StorageSection";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { SETTINGS_SECTIONS } from "@/types/nav";

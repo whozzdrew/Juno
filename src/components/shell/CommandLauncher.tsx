@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
+import { formatShortcutDisplay } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { NAV_ITEMS, SETTINGS_SECTIONS } from "@/types/nav";
@@ -30,16 +32,26 @@ function CommandLauncherDialog() {
 
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  useDialogFocus(dialogRef, inputRef);
+
   const commands = useMemo<LauncherCommand[]>(() => {
-    const navCommands: LauncherCommand[] = NAV_ITEMS.map((item) => ({
-      id: `nav:${item.id}`,
-      label: `Go to ${item.label}`,
-      category: item.built ? "Navigation" : `Roadmap (Phase ${item.phase})`,
-      ...(item.shortcut ? { hint: item.shortcut } : {}),
-      run: () => setActiveNav(item.id),
-    }));
+    const bindings = settings.shortcuts.bindings;
+    const hintFor = (key: string) => formatShortcutDisplay(bindings[key] ?? "");
+
+    const navCommands: LauncherCommand[] = NAV_ITEMS.map((item) => {
+      const bindingKey = item.id === "settings" ? "open_settings" : `nav_${item.id}`;
+      const hint = hintFor(bindingKey);
+      return {
+        id: `nav:${item.id}`,
+        label: `Go to ${item.label}`,
+        category: item.built ? "Navigation" : `Roadmap (Phase ${item.phase})`,
+        ...(hint ? { hint } : {}),
+        run: () => setActiveNav(item.id),
+      };
+    });
 
     const settingCommands: LauncherCommand[] = SETTINGS_SECTIONS.map((sec) => ({
       id: `settings:${sec.id}`,
@@ -51,12 +63,15 @@ function CommandLauncherDialog() {
       },
     }));
 
+    const searchHint = hintFor("global_search");
+    const sidebarHint = hintFor("toggle_sidebar");
+
     const actions: LauncherCommand[] = [
       {
         id: "action:search",
         label: "Open Global Search (FTS5)",
         category: "Action",
-        hint: "Cmd+Shift+F",
+        ...(searchHint ? { hint: searchHint } : {}),
         run: () => setGlobalSearchOpen(true),
       },
       {
@@ -69,7 +84,7 @@ function CommandLauncherDialog() {
         id: "action:toggle_sidebar",
         label: "Toggle Sidebar",
         category: "Action",
-        hint: "Cmd+B",
+        ...(sidebarHint ? { hint: sidebarHint } : {}),
         run: () => void toggleSidebar(),
       },
       {
@@ -116,10 +131,6 @@ function CommandLauncherDialog() {
     );
   }, [commands, query]);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
   const execute = (cmd: LauncherCommand) => {
     setOpen(false);
     cmd.run();
@@ -127,6 +138,8 @@ function CommandLauncherDialog() {
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[14vh] px-4"
       role="dialog"
       aria-modal="true"
@@ -142,6 +155,7 @@ function CommandLauncherDialog() {
           <input
             ref={inputRef}
             type="text"
+            aria-label="Search commands"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -175,49 +189,51 @@ function CommandLauncherDialog() {
           </kbd>
         </div>
 
-        <ul className="surface-scroll max-h-[340px] p-1.5" role="listbox">
+        <div className="surface-scroll max-h-[340px] p-1.5">
           {filtered.length === 0 ? (
-            <li className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
+            <p className="px-4 py-10 text-center text-xs text-[var(--text-muted)]">
               No matching commands for “{query}”.
-            </li>
+            </p>
           ) : (
-            filtered.map((cmd, idx) => {
-              const active = idx === selectedIndex;
-              return (
-                <li key={cmd.id}>
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    onMouseEnter={() => setSelectedIndex(idx)}
-                    onClick={() => execute(cmd)}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors",
-                      active
-                        ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)]",
-                    )}
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="truncate font-medium">{cmd.label}</span>
-                      <span className="text-[10.5px] text-[var(--text-muted)] shrink-0">
-                        {cmd.category}
-                      </span>
-                    </span>
-                    <span className="flex items-center gap-2 shrink-0">
-                      {cmd.hint && (
-                        <kbd className="font-mono text-[10px] text-[var(--text-muted)]">
-                          {cmd.hint}
-                        </kbd>
+            <ul role="listbox" aria-label="Commands">
+              {filtered.map((cmd, idx) => {
+                const active = idx === selectedIndex;
+                return (
+                  <li key={cmd.id} role="none">
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      onMouseEnter={() => setSelectedIndex(idx)}
+                      onClick={() => execute(cmd)}
+                      className={cn(
+                        "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs transition-colors",
+                        active
+                          ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+                          : "text-[var(--text-secondary)]",
                       )}
-                      {active && <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />}
-                    </span>
-                  </button>
-                </li>
-              );
-            })
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="truncate font-medium">{cmd.label}</span>
+                        <span className="text-[10.5px] text-[var(--text-muted)] shrink-0">
+                          {cmd.category}
+                        </span>
+                      </span>
+                      <span className="flex items-center gap-2 shrink-0">
+                        {cmd.hint && (
+                          <kbd className="font-mono text-[10px] text-[var(--text-muted)]">
+                            {cmd.hint}
+                          </kbd>
+                        )}
+                        {active && <ArrowRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </ul>
+        </div>
       </div>
     </div>
   );

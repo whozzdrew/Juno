@@ -63,6 +63,11 @@ impl SearchService {
         if input.title.trim().is_empty() {
             return Err(AppError::validation("Memory item title cannot be empty"));
         }
+        if input.is_encrypted && input.content_enc.is_none() {
+            return Err(AppError::validation(
+                "Encrypted memory items require ciphertext (content_enc)",
+            ));
+        }
         let id = Uuid::now_v7().to_string();
         let now = Utc::now().to_rfc3339();
         let mut conn = self.db.lock()?;
@@ -93,6 +98,10 @@ impl SearchService {
         Ok(id)
     }
 
+    /// Searches indexed plaintext memories via FTS5.
+    ///
+    /// Note: Never call FTS5 `rebuild` on `memory_items_fts` (an external-content table whose
+    /// triggers intentionally skip encrypted/disabled rows, so `rebuild` would index their titles).
     pub fn search(&self, query: &str, limit: u32) -> AppResult<Vec<SearchHit>> {
         let Some(fts_query) = sanitize_fts5_query(query) else {
             return Ok(Vec::new());
@@ -100,7 +109,7 @@ impl SearchService {
         let clamped = limit.clamp(1, 50) as i64;
         let conn = self.db.lock()?;
         let mut stmt = conn.prepare(
-            "SELECT m.id, m.title, snippet(memory_items_fts, 1, '<mark>', '</mark>', '…', 18), bm25(memory_items_fts)
+            "SELECT m.id, m.title, snippet(memory_items_fts, -1, '<mark>', '</mark>', '…', 18), bm25(memory_items_fts)
              FROM memory_items_fts
              INNER JOIN memory_items m ON m.row_id = memory_items_fts.rowid
              WHERE memory_items_fts MATCH ?1 AND m.is_encrypted = 0 AND m.enabled = 1

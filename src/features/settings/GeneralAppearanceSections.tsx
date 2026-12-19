@@ -50,17 +50,44 @@ export function ToggleRow({
   );
 }
 
+function DisplayNameEditor({
+  savedName,
+  onSave,
+}: {
+  savedName: string;
+  onSave: (trimmed: string) => Promise<void>;
+}) {
+  const [nameDraft, setNameDraft] = useState(savedName);
+  return (
+    <div className="mt-3 flex gap-2 max-w-sm">
+      <input
+        id="display-name-input"
+        type="text"
+        maxLength={64}
+        value={nameDraft}
+        onChange={(e) => setNameDraft(e.target.value)}
+        className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
+      />
+      <button
+        type="button"
+        onClick={() => void onSave(nameDraft.trim())}
+        className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)]"
+      >
+        Save
+      </button>
+    </div>
+  );
+}
+
 export function GeneralSection() {
   const settings = useAppStore((s) => s.settings);
   const platform = useAppStore((s) => s.platform);
   const updateSettings = useAppStore((s) => s.updateSettings);
-  const [nameDraft, setNameDraft] = useState(settings.general.display_name);
   const [status, setStatus] = useState<string | null>(null);
 
   const isMac = platform?.is_macos ?? false;
 
-  const saveName = async () => {
-    const trimmed = nameDraft.trim();
+  const saveName = async (trimmed: string) => {
     if (!trimmed) {
       setStatus("Display name cannot be empty.");
       return;
@@ -69,14 +96,20 @@ export function GeneralSection() {
       ...settings,
       general: { ...settings.general, display_name: trimmed },
     });
-    setStatus(ok ? "Saved to SQLite." : "Unable to persist outside the desktop runtime.");
+    setStatus(
+      ok
+        ? "Saved to SQLite."
+        : (useAppStore.getState().toastError ?? "Failed to save display name."),
+    );
   };
 
   const toggleLoginItem = async (next: boolean) => {
+    let osChanged = false;
     if (isTauriRuntime() && isMac) {
       try {
         if (next) await enableAutostart();
         else await disableAutostart();
+        osChanged = true;
       } catch (err) {
         setStatus(
           err instanceof Error
@@ -90,12 +123,28 @@ export function GeneralSection() {
       ...settings,
       general: { ...settings.general, launch_at_login: next },
     });
+    if (!ok) {
+      if (osChanged) {
+        try {
+          if (next) await disableAutostart();
+          else await enableAutostart();
+          setStatus(
+            useAppStore.getState().toastError ??
+              "Failed to persist preference; reverted macOS LaunchAgent change.",
+          );
+        } catch (rollbackErr) {
+          const detail = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+          setStatus(`Failed to save preference and could not revert LaunchAgent: ${detail}`);
+        }
+      } else {
+        setStatus(useAppStore.getState().toastError ?? "Failed to save Launch at login preference.");
+      }
+      return;
+    }
     setStatus(
-      ok
-        ? isMac
-          ? "Updated Login Item preference."
-          : "Saved preference (OS Login Items require macOS)."
-        : null,
+      isMac
+        ? "Updated LaunchAgent login preference."
+        : "Saved preference (OS LaunchAgent activates on macOS).",
     );
   };
 
@@ -119,23 +168,11 @@ export function GeneralSection() {
           <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Used for personalized greetings on the Home command center.
           </p>
-          <div className="mt-3 flex gap-2 max-w-sm">
-            <input
-              id="display-name-input"
-              type="text"
-              maxLength={64}
-              value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
-              className="flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
-            />
-            <button
-              type="button"
-              onClick={() => void saveName()}
-              className="rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)]"
-            >
-              Save
-            </button>
-          </div>
+          <DisplayNameEditor
+            key={settings.general.display_name}
+            savedName={settings.general.display_name}
+            onSave={saveName}
+          />
           {status && <p className="mt-2 text-[11px] text-[var(--text-muted)]">{status}</p>}
         </div>
 
@@ -143,8 +180,8 @@ export function GeneralSection() {
           label="Launch at login"
           description={
             isMac
-              ? "Registers Juno as a macOS SMAppService Login Item (also controllable in System Settings)."
-              : "Stored preference only — native Login Items activate on macOS."
+              ? "Registers Juno as a macOS LaunchAgent plist under ~/Library/LaunchAgents (manageable in System Settings → General → Login Items & Extensions)."
+              : "Stored preference only — native LaunchAgent activates on macOS."
           }
           checked={settings.general.launch_at_login}
           onChange={(next) => void toggleLoginItem(next)}

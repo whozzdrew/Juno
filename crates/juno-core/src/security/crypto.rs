@@ -8,7 +8,7 @@ use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use secrecy::{ExposeSecret, SecretString};
 use zeroize::Zeroizing;
 
-pub const FIELD_DEK_REF: &str = "field_dek";
+pub const FIELD_DEK_REF: &str = "internal:field_dek";
 const NONCE_LEN: usize = 12;
 const KEY_LEN: usize = 32;
 

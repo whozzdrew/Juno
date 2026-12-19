@@ -21,6 +21,7 @@ pub trait SecretStore: Send + Sync {
     fn get_internal(&self, key_ref: &str) -> AppResult<Option<SecretString>>;
 
     fn info(&self, key_ref: &str) -> AppResult<SecretInfo> {
+        validate_user_key_ref(key_ref)?;
         let value = self.get_internal(key_ref)?;
         Ok(match value {
             Some(secret) => SecretInfo {
@@ -39,7 +40,7 @@ pub trait SecretStore: Send + Sync {
 
 pub fn compute_last4(secret: &str) -> Option<String> {
     let chars: Vec<char> = secret.chars().collect();
-    if chars.len() <= 4 {
+    if chars.len() < 12 {
         return None;
     }
     let tail: String = chars[chars.len() - 4..].iter().collect();
@@ -138,12 +139,33 @@ impl SecretStore for UnavailableSecretStore {
     }
 
     fn info(&self, key_ref: &str) -> AppResult<SecretInfo> {
+        validate_user_key_ref(key_ref)?;
         Ok(SecretInfo {
             key_ref: key_ref.to_owned(),
             exists: false,
             last4: None,
         })
     }
+}
+
+pub const INTERNAL_KEY_PREFIX: &str = "internal:";
+pub const RESERVED_USER_KEY_REFS: &[&str] = &["field_dek"];
+
+pub fn is_reserved_internal_key(key_ref: &str) -> bool {
+    let lower = key_ref.to_ascii_lowercase();
+    lower.starts_with(INTERNAL_KEY_PREFIX)
+        || lower.starts_with("_internal:")
+        || RESERVED_USER_KEY_REFS.contains(&lower.as_str())
+}
+
+pub fn validate_user_key_ref(key_ref: &str) -> AppResult<()> {
+    validate_key_ref(key_ref)?;
+    if is_reserved_internal_key(key_ref) {
+        return Err(AppError::permission_denied(
+            "Reserved internal secret reference cannot be accessed via user/IPC APIs",
+        ));
+    }
+    Ok(())
 }
 
 pub fn validate_key_ref(key_ref: &str) -> AppResult<()> {

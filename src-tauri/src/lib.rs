@@ -5,6 +5,8 @@ mod platform;
 mod state;
 mod tray;
 
+use juno_core::security::SecretRedactor;
+use juno_core::settings::LogLevel;
 use juno_core::{CoreConfig, JunoCore};
 use state::AppState;
 use std::sync::Arc;
@@ -27,19 +29,43 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| format!("Failed to resolve app data directory: {e}"))?;
 
+            // Initialize redacted file logging BEFORE booting JunoCore so boot failures are logged.
+            let redactor = Arc::new(SecretRedactor::new());
+            let log_controller = logging::init_logging(
+                &app_data_dir.join("logs"),
+                redactor.clone(),
+                LogLevel::Info,
+            );
+
             let platform = platform::create_platform_bundle();
             let core = Arc::new(
-                JunoCore::boot(CoreConfig::new(&app_data_dir), platform.secrets).map_err(|e| {
+                JunoCore::boot_with_redactor(
+                    CoreConfig::new(&app_data_dir),
+                    platform.secrets,
+                    redactor,
+                )
+                .map_err(|e| {
+                    tracing::error!(error = %e, "Juno failed to initialize database and core services");
                     format!("Juno failed to initialize database and core services: {e}")
                 })?,
             );
 
-            let log_guard =
-                logging::init_logging(&core.files.subdir("logs"), core.redactor.clone());
+            // Apply persisted log verbosity immediately after SQLite settings load (respecting RUST_LOG).
+            let saved_log_level = core
+                .settings
+                .load()
+                .map(|s| s.advanced.log_level)
+                .unwrap_or(LogLevel::Info);
+            if let Err(err) = log_controller.apply_level(saved_log_level) {
+                tracing::warn!(error = %err, "Could not apply persisted log_level");
+            }
+
             tracing::info!(
                 version = env!("CARGO_PKG_VERSION"),
                 app_data = %core.files.root().display(),
                 keychain = %core.secrets.backend_name(),
+                log_level = %log_controller.status().active_level,
+                env_log_override = log_controller.status().env_override,
                 interrupted_jobs = core.recovery.interrupted_jobs,
                 expired_approvals = core.recovery.expired_approvals,
                 "Juno Phase 1 foundation booted"
@@ -53,8 +79,9 @@ pub fn run() {
 
             app.manage(AppState {
                 core,
+                crypto_secrets: platform.crypto_secrets,
                 platform: platform.bridge,
-                _log_guard: log_guard,
+                logging: log_controller,
             });
 
             Ok(())
@@ -86,6 +113,7 @@ pub fn run() {
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::reset_settings,
+            commands::settings::get_log_status,
             commands::settings::export_settings_json,
             commands::security::list_permission_domains,
             commands::security::list_permission_rules,
@@ -108,6 +136,7 @@ pub fn run() {
             commands::storage::list_backups,
             commands::storage::vacuum_db,
             commands::storage::export_diagnostics_json,
+            commands::storage::save_export_file,
         ]);
 
     let app = builder
@@ -117,8 +146,9 @@ pub fn run() {
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit)
             && let Some(state) = app_handle.try_state::<AppState>()
+            && let Err(err) = state.core.shutdown()
         {
-            state.core.shutdown();
+            tracing::warn!(error = %err, "WAL flush failed during application exit");
         }
     });
 }

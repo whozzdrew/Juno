@@ -83,7 +83,15 @@ export function AnalyticsView() {
               <button
                 key={r}
                 type="button"
-                onClick={() => setRange(r)}
+                aria-pressed={range === r}
+                onClick={() => {
+                  if (r !== range) {
+                    setLoading(true);
+                    setError(null);
+                    setData(null);
+                    setRange(r);
+                  }
+                }}
                 className={
                   range === r
                     ? "rounded-md bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)]"
@@ -110,25 +118,25 @@ export function AnalyticsView() {
         <div className="bg-[var(--bg-surface)] p-4">
           <p className="text-[11px] text-[var(--text-secondary)]">Recorded events</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {data?.total_events ?? 0}
+            {data ? data.total_events : "—"}
           </p>
         </div>
         <div className="bg-[var(--bg-surface)] p-4">
           <p className="text-[11px] text-[var(--text-secondary)]">Total tokens</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {(data?.input_tokens ?? 0) + (data?.output_tokens ?? 0)}
+            {data ? data.input_tokens + data.output_tokens : "—"}
           </p>
         </div>
         <div className="bg-[var(--bg-surface)] p-4">
           <p className="text-[11px] text-[var(--text-secondary)]">Confirmed cost</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {formatUsd(data?.confirmed_cost_usd ?? 0)}
+            {data ? formatUsd(data.confirmed_cost_usd) : "—"}
           </p>
         </div>
         <div className="bg-[var(--bg-surface)] p-4">
           <p className="text-[11px] text-[var(--text-secondary)]">Estimated cost</p>
           <p className="mt-1 text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {formatUsd(data?.estimated_cost_usd ?? 0)}
+            {data ? formatUsd(data.estimated_cost_usd) : "—"}
           </p>
         </div>
       </div>

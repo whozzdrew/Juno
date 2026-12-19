@@ -130,6 +130,9 @@ impl BackgroundJobRunner {
         progress: f64,
         error_message: Option<&str>,
     ) -> AppResult<()> {
+        if !progress.is_finite() {
+            return Err(AppError::validation("Job progress must be a finite number"));
+        }
         let clamped = progress.clamp(0.0, 1.0);
         let now = Utc::now().to_rfc3339();
         let conn = self.db.lock()?;
@@ -153,6 +156,57 @@ impl BackgroundJobRunner {
         Ok(())
     }
 
+    /// Transitions a job only if it has not already entered a terminal state, preserving
+    /// persisted progress when `progress` is `None`.
+    fn finalize_if_active(
+        &self,
+        job_id: &str,
+        status: JobStatus,
+        progress: Option<f64>,
+        error_message: Option<&str>,
+    ) -> AppResult<bool> {
+        let clamped = match progress {
+            Some(p) if !p.is_finite() => {
+                return Err(AppError::validation("Job progress must be a finite number"));
+            }
+            Some(p) => Some(p.clamp(0.0, 1.0)),
+            None => None,
+        };
+        let now = Utc::now().to_rfc3339();
+        let conn = self.db.lock()?;
+        let affected = conn.execute(
+            "UPDATE background_jobs
+             SET status = ?1,
+                 progress = COALESCE(?2, progress),
+                 error_message = CASE WHEN ?1 = 'completed' THEN NULL ELSE COALESCE(?3, error_message) END,
+                 updated_at = ?4
+             WHERE id = ?5
+               AND status NOT IN ('cancelled', 'completed', 'failed', 'interrupted')",
+            params![status.as_str(), clamped, error_message, now, job_id],
+        )?;
+        let persisted_progress: Option<f64> = if affected == 1 {
+            conn.query_row(
+                "SELECT progress FROM background_jobs WHERE id = ?1",
+                params![job_id],
+                |r| r.get(0),
+            )
+            .optional()?
+        } else {
+            None
+        };
+        drop(conn);
+
+        if let Some(actual_progress) = persisted_progress {
+            self.events.publish(DomainEvent::JobUpdated {
+                job_id: job_id.to_owned(),
+                status: status.as_str().to_owned(),
+                progress: actual_progress,
+            });
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// Spawns a supervised Tokio task tracked in SQLite and wired to `RunControlRegistry`.
     pub fn spawn_supervised<F, Fut>(
         &self,
@@ -164,37 +218,65 @@ impl BackgroundJobRunner {
         F: FnOnce(RunHandle, BackgroundJobRunner, String) -> Fut + Send + 'static,
         Fut: Future<Output = AppResult<()>> + Send + 'static,
     {
+        struct JobCleanupGuard {
+            runner: BackgroundJobRunner,
+            job_id: String,
+            handle: RunHandle,
+            finalized: bool,
+        }
+        impl Drop for JobCleanupGuard {
+            fn drop(&mut self) {
+                self.runner.controls.remove(&self.job_id);
+                if !self.finalized {
+                    let (status, msg) = if self.handle.is_cancelled() {
+                        (JobStatus::Cancelled, "Cancelled by user")
+                    } else {
+                        (
+                            JobStatus::Failed,
+                            "Background task panicked or aborted unexpectedly",
+                        )
+                    };
+                    let _ = self
+                        .runner
+                        .finalize_if_active(&self.job_id, status, None, Some(msg));
+                }
+            }
+        }
+
         let job = self.create_job(job_type, label, JobStatus::Running, serde_json::json!({}))?;
         let job_id = job.id.clone();
         let handle = self.controls.register(&job_id, "background_job");
         let runner = self.clone();
 
         tokio::spawn(async move {
+            let mut guard = JobCleanupGuard {
+                runner: runner.clone(),
+                job_id: job_id.clone(),
+                handle: handle.clone(),
+                finalized: false,
+            };
             let result = task(handle.clone(), runner.clone(), job_id.clone()).await;
-            runner.controls.remove(&job_id);
             match result {
                 Ok(()) => {
-                    let final_status = if handle.is_cancelled() {
-                        JobStatus::Cancelled
+                    let (final_status, progress) = if handle.is_cancelled() {
+                        (JobStatus::Cancelled, None)
                     } else {
-                        JobStatus::Completed
+                        (JobStatus::Completed, Some(1.0))
                     };
-                    let progress = if final_status == JobStatus::Completed {
-                        1.0
-                    } else {
-                        0.0
-                    };
-                    let _ = runner.update_status(&job_id, final_status, progress, None);
+                    let _ = runner.finalize_if_active(&job_id, final_status, progress, None);
                 }
                 Err(err) => {
-                    let status = if matches!(err.code, crate::error::ErrorCode::Cancelled) {
+                    let status = if handle.is_cancelled()
+                        || matches!(err.code, crate::error::ErrorCode::Cancelled)
+                    {
                         JobStatus::Cancelled
                     } else {
                         JobStatus::Failed
                     };
-                    let _ = runner.update_status(&job_id, status, 0.0, Some(&err.message));
+                    let _ = runner.finalize_if_active(&job_id, status, None, Some(&err.message));
                 }
             }
+            guard.finalized = true;
         });
 
         Ok(job)
@@ -202,28 +284,16 @@ impl BackgroundJobRunner {
 
     pub fn cancel(&self, job_id: &str) -> AppResult<()> {
         let signalled = self.controls.cancel(job_id);
-        let existing = self
-            .get(job_id)?
-            .ok_or_else(|| AppError::not_found(format!("Background job '{job_id}' not found")))?;
-        if matches!(
-            existing.status,
-            JobStatus::Queued
-                | JobStatus::Running
-                | JobStatus::Thinking
-                | JobStatus::Working
-                | JobStatus::Listening
-                | JobStatus::Paused
-        ) {
-            self.update_status(
-                job_id,
-                JobStatus::Cancelled,
-                existing.progress,
-                if signalled {
-                    Some("Cancelled by user")
-                } else {
-                    Some("Marked cancelled (no live task handle)")
-                },
-            )?;
+        let msg = if signalled {
+            "Cancelled by user"
+        } else {
+            "Marked cancelled (no live task handle)"
+        };
+        let changed = self.finalize_if_active(job_id, JobStatus::Cancelled, None, Some(msg))?;
+        if !changed && self.get(job_id)?.is_none() {
+            return Err(AppError::not_found(format!(
+                "Background job '{job_id}' not found"
+            )));
         }
         Ok(())
     }

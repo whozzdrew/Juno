@@ -7,6 +7,9 @@ use std::sync::LazyLock;
 static CLOSING_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)<\s*/\s*untrusted_data\b[^>]*>").expect("valid closing tag regex")
 });
+static OPENING_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)<\s*untrusted_data\b[^>]*>").expect("valid opening tag regex")
+});
 
 /// Untrusted content wrapped with a per-call random nonce boundary and explicit taint bit.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,9 +33,11 @@ pub fn frame_untrusted(origin: &str, source_id: &str, content: &str) -> FramedCo
     let safe_origin = sanitize_attr(origin);
     let safe_source = sanitize_attr(source_id);
 
-    // Escape any literal or case-varied closing `</untrusted_data...>` tags and nonce collisions.
-    let escaped = CLOSING_TAG_RE
-        .replace_all(content, "&lt;/untrusted_data&gt;")
+    // Strip null bytes, escape spoofed opening/closing `untrusted_data` tags, and redact nonce collisions.
+    let stripped = content.replace('\0', "");
+    let escaped_close = CLOSING_TAG_RE.replace_all(&stripped, "&lt;/untrusted_data&gt;");
+    let escaped = OPENING_TAG_RE
+        .replace_all(&escaped_close, "&lt;untrusted_data&gt;")
         .replace(&nonce, "[redacted-nonce]");
 
     let wrapped = format!(

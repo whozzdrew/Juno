@@ -255,12 +255,11 @@ def main() -> None:
 
     mask = build_silhouette_mask(src, exterior)
 
-    # Warm ivory monochrome variant for dark surfaces (transparent eye cutouts).
-    ivory = Image.new("RGBA", mask.size, (242, 239, 233, 255))
-    ivory.putalpha(mask)
-    ivory.resize((512, 512), Image.Resampling.LANCZOS).save(
-        UI_ASSETS / "juno-mascot-light.png", format="PNG", optimize=True
-    )
+    # Warm ivory monochrome variant for dark surfaces (transparent eye cutouts, zero RGB ringing).
+    mask_512 = mask.resize((512, 512), Image.Resampling.LANCZOS)
+    ivory = Image.new("RGBA", (512, 512), (242, 239, 233, 255))
+    ivory.putalpha(mask_512)
+    ivory.save(UI_ASSETS / "juno-mascot-light.png", format="PNG", optimize=True)
 
     # App icon master + Tauri PNG set.
     master = build_squircle_app_icon(mascot, size=1024)

@@ -1,9 +1,16 @@
+import { useRef } from "react";
 import { Check, CheckCheck, ShieldAlert, Trash2, X } from "lucide-react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { formatTimestamp } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 
 export function NotificationDrawer() {
   const open = useAppStore((s) => s.notificationsOpen);
+  if (!open) return null;
+  return <NotificationDrawerDialog />;
+}
+
+function NotificationDrawerDialog() {
   const setOpen = useAppStore((s) => s.setNotificationsOpen);
   const notifications = useAppStore((s) => s.notifications);
   const approvals = useAppStore((s) => s.approvals);
@@ -12,10 +19,14 @@ export function NotificationDrawer() {
   const dismiss = useAppStore((s) => s.dismissNotification);
   const decideApproval = useAppStore((s) => s.decideApproval);
 
-  if (!open) return null;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useDialogFocus(dialogRef, closeRef);
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-40 flex justify-end bg-black/40"
       role="dialog"
       aria-modal="true"
@@ -41,6 +52,7 @@ export function NotificationDrawer() {
               </button>
             )}
             <button
+              ref={closeRef}
               type="button"
               onClick={() => setOpen(false)}
               aria-label="Close notifications"

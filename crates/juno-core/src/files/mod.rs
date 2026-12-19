@@ -119,22 +119,74 @@ impl FileService {
                 "Unknown managed subdir '{subdir}'"
             )));
         }
-        let base = self.subdir(subdir);
-        std::fs::create_dir_all(&base)?;
-        let dest = self.safe_join(&base, rel_path)?;
-        if let Some(parent) = dest.parent() {
-            std::fs::create_dir_all(parent)?;
+        let trimmed_slashes = rel_path.trim_end_matches('/');
+        if rel_path.trim().is_empty()
+            || trimmed_slashes.is_empty()
+            || rel_path.ends_with('/')
+            || trimmed_slashes == "."
+            || trimmed_slashes.ends_with("/.")
+            || trimmed_slashes.ends_with("/..")
+        {
+            return Err(AppError::validation(
+                "Target path must name a file, not a directory",
+            ));
         }
 
-        let temp_name = format!(".tmp_{}", Uuid::now_v7());
-        let temp_path = dest.parent().unwrap_or(&base).join(temp_name);
+        let base = self.subdir(subdir);
+        std::fs::create_dir_all(&base)?;
+        let canonical_base = std::fs::canonicalize(&base)?;
+        let dest = self.safe_join(&base, rel_path)?;
+        if dest == canonical_base || dest.file_name().is_none() {
+            return Err(AppError::validation(
+                "Target path must name a file inside the managed directory",
+            ));
+        }
+        if dest.is_dir() {
+            return Err(AppError::validation(
+                "Cannot overwrite an existing directory",
+            ));
+        }
+        let parent = dest
+            .parent()
+            .ok_or_else(|| AppError::validation("Target path has no parent directory"))?;
+        if !parent.starts_with(&canonical_base) {
+            return Err(AppError::permission_denied(
+                "Target parent escapes managed storage boundary",
+            ));
+        }
+        std::fs::create_dir_all(parent)?;
 
-        let mut file = std::fs::File::create(&temp_path)?;
+        struct TempFileGuard {
+            path: PathBuf,
+            armed: bool,
+        }
+        impl Drop for TempFileGuard {
+            fn drop(&mut self) {
+                if self.armed {
+                    let _ = std::fs::remove_file(&self.path);
+                }
+            }
+        }
+
+        let temp_path = parent.join(format!(".tmp_{}", Uuid::now_v7()));
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp_path)?;
+        let mut guard = TempFileGuard {
+            path: temp_path,
+            armed: true,
+        };
         file.write_all(bytes)?;
         file.sync_all()?;
         drop(file);
 
-        std::fs::rename(&temp_path, &dest)?;
+        std::fs::rename(&guard.path, &dest)?;
+        guard.armed = false;
+        #[cfg(unix)]
+        if let Ok(dir) = std::fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
         let digest = sha256_bytes(bytes);
         Ok((dest, digest))
     }

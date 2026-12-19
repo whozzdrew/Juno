@@ -204,9 +204,16 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
       return true;
     } catch (err) {
       const appErr = toAppError(err);
-      // Outside desktop runtime, keep local preview theme state honest with notice banner.
+      // Outside desktop runtime, keep only local theme preview honest and revert all non-theme fields.
       if (appErr.code === "NotInDesktopRuntime") {
-        set({ savingSettings: false, toastError: appErr.message });
+        set({
+          settings: {
+            ...prev,
+            appearance: { ...prev.appearance, theme: next.appearance.theme },
+          },
+          savingSettings: false,
+          toastError: appErr.message,
+        });
         return false;
       }
       applyThemeToDocument(prev.appearance.theme);

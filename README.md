@@ -14,35 +14,35 @@ Juno is organized as a clean 2-crate Rust workspace paired with a strict React/T
 ```text
 Juno/
 ├── crates/juno-core/       # Pure Rust core services (zero Tauri/GTK/AppKit deps)
-│   ├── migrations/         # Forward-only checksummed SQLite + FTS5 schema (0001_p1_foundation.sql)
+│   ├── migrations/         # Forward-only checksummed SQLite + FTS5 schema (0001..0002)
 │   ├── src/
 │   │   ├── error.rs        # Structured AppError envelope
-│   │   ├── events.rs       # Decoupled EventBus trait + broadcast impl
+│   │   ├── events.rs       # Decoupled EventBus trait + broadcast impl (cap 1024)
 │   │   ├── platform.rs     # Honest capability descriptors & PlatformBridge trait
 │   │   ├── run_control.rs  # CancellationToken + pause/resume + user takeover registry
 │   │   ├── security/       # frame_untrusted (nonce + taint), SecretRedactor, ChaCha20-Poly1305
-│   │   ├── credentials/    # SecretStore trait (write-only over IPC) + honest fallbacks
+│   │   ├── credentials/    # SecretStore trait (write-only over IPC, reserved DEK guard)
 │   │   ├── db/             # Bundled SQLite WAL, VACUUM INTO pre-migration backup, FK checks
-│   │   ├── permissions/    # 13-domain PermissionManager, 7-category ApprovalQueue, hash-chained AuditLogger
+│   │   ├── permissions/    # 13-domain PermissionManager, atomic ApprovalQueue, anchored AuditLogger
 │   │   ├── settings/       # Typed validated AppSettings persisted in SQLite
-│   │   ├── notifications/  # Persistent inbox, unread count, read/dismiss
-│   │   ├── files/          # Safe path normalization (blocks ../ & escaping symlinks), atomic writes
-│   │   ├── jobs/           # Tokio BackgroundJobRunner supervisor + SQLite state
-│   │   ├── recovery/       # Startup scanner resetting orphaned active jobs & expiring approvals
-│   │   ├── analytics/      # Real SQL usage_events aggregations (confirmed / estimated / unknown)
+│   │   ├── notifications/  # Persistent inbox (in_app_enabled), quiet-hours & native alert gating
+│   │   ├── files/          # Safe path normalization (blocks ../ & escaping symlinks), RAII atomic writes
+│   │   ├── jobs/           # Tokio BackgroundJobRunner supervisor + panic Drop guard + SQLite state
+│   │   ├── recovery/       # Startup scanner interrupting orphaned active/queued/paused jobs & expiring approvals
+│   │   ├── analytics/      # Real SQL/UTC usage_events aggregations (confirmed / estimated / unknown)
 │   │   └── search/         # Safe FTS5 query sanitizer + memory index foundation
-│   └── tests/              # Real temp-file SQLite persistence & security tests
+│   └── tests/              # Real temp-file SQLite persistence, concurrency & security regression tests
 ├── src-tauri/              # Thin Tauri 2 desktop shell
 │   ├── Info.plist          # macOS 14.0+ usage strings
 │   ├── Entitlements.plist  # Hardened Runtime (audio-input, apple-events, allow-jit; no App Sandbox)
 │   ├── capabilities/       # Least-privilege capability scoped strictly to window "main"
 │   ├── icons/              # Generated from docs/assets/juno-mascot.png (icns, PNGs, tray template)
 │   └── src/
-│       ├── platform/       # #[cfg(target_os = "macos")] Keychain & TCC preflights + non-macOS stub
-│       ├── commands/       # Thin #[tauri::command] wrappers per domain
-│       ├── logging.rs      # Rotating secret-redacted tracing log + panic hook
+│       ├── platform/       # #[cfg(target_os = "macos")] atomic SecItemUpdate Keychain & TCC preflights + stub
+│       ├── commands/       # Async spawn_blocking #[tauri::command] wrappers + native save dialog
+│       ├── logging.rs      # Rotating secret-redacted reload::Layer log + capped panic hook
 │       ├── tray.rs         # macOS template menu bar tray icon with live job/approval status
-│       └── events.rs       # Bridges juno-core EventBus -> Tauri emit
+│       └── events.rs       # Lag-resilient bridge (juno://domain-event, juno://events-lagged, OS alerts)
 ├── src/                    # React 19 + strict TS + Tailwind v4 + Framer Motion + Zustand
 └── scripts/generate_icons.py
 ```
@@ -81,14 +81,16 @@ npx tauri build --target aarch64-apple-darwin --bundles app,dmg
 
 Juno is **macOS-only** and runs with Hardened Runtime enabled (no App Sandbox, which is incompatible with global `CGEventTap`, `AXUIElement`, PTY sessions, and MCP STDIO servers).
 
-| Permission | Info.plist / Entitlement | When Needed | Status in Phase 1 |
+| Permission | Info.plist / Entitlement / API | When Needed | Status in Phase 1 |
 |---|---|---|---|
-| Keychain | `Security.framework` generic passwords (`app.juno.desktop`) | API keys, tokens, column DEK | Active on macOS |
+| Keychain | `Security.framework` generic passwords (`app.juno.desktop` for user keys; `app.juno.desktop.crypto` for internal DEK) | API keys, tokens, column DEK | Active on macOS (atomic `SecItemUpdate`) |
+| Launch at Login | `~/Library/LaunchAgents` plist (`tauri_plugin_autostart::MacosLauncher::LaunchAgent`) | Optional startup launch | Active on macOS (plist, not `SMAppService`) |
+| Notifications | `tauri-plugin-notification 2.8.1` (`NSUserNotificationCenter`) | Native desktop alerts & quiet hours | Active on macOS (OS controls delivery/sound) |
 | Microphone | `NSMicrophoneUsageDescription` + `com.apple.security.device.audio-input` | Voice push-to-talk & continuous mode | Planned (Phase 3) |
 | Speech Recognition | `NSSpeechRecognitionUsageDescription` | Optional Apple `SFSpeechRecognizer` STT | Planned (Phase 3) |
-| Input Monitoring | `CGPreflightListenEventAccess` | Global `Fn` key push-to-talk (`CGEventTap`) | Preflight only (Phase 3) |
-| Accessibility | `AXIsProcessTrusted` | UI element inspection & input synthesis | Preflight only (Phase 6) |
-| Screen Recording | `NSScreenCaptureUsageDescription` | `ScreenCaptureKit` captures | Preflight only (Phase 6) |
+| Input Monitoring | `CGPreflightListenEventAccess` (bool; cannot separate Not Determined vs Denied) | Global `Fn` key push-to-talk (`CGEventTap`) | Preflight only (Phase 3) |
+| Accessibility | `AXIsProcessTrusted` (bool; cannot separate Not Determined vs Denied) | UI element inspection & input synthesis | Preflight only (Phase 6) |
+| Screen Recording | `NSScreenCaptureUsageDescription` + `CGPreflightScreenCaptureAccess` (bool) | `ScreenCaptureKit` captures | Preflight only (Phase 6) |
 | Apple Events | `NSAppleEventsUsageDescription` + `com.apple.security.automation.apple-events` | Explicit app automation | Entitlement ready (Phase 6) |
 
 ---
@@ -108,19 +110,24 @@ Note: Rebuilding an ad-hoc signed app can reset macOS TCC permissions (Accessibi
 
 ## Honest Runtime Limitations
 
-- **Linux dev VM vs. physical Mac:** Pure Rust core services, SQLite/FTS5 persistence, frontend UI, Vitest, Clippy, and Tauri compilation run on Linux, but OS Keychain storage, native menu bar template icons, `Fn` push-to-talk, CoreAudio capture/playback, Accessibility, and `ScreenCaptureKit` are macOS-only and report `Unsupported` / `UnavailableSecretStore` honestly on Linux.
-- **Headless macOS CI:** GitHub Actions `macos-latest` verifies compilation of `#[cfg(target_os = "macos")]` code, unit tests, `.app`/`.dmg` bundling, `codesign --verify --deep --strict`, and `Info.plist` validity. Interactive TCC grants, physical `Fn` key behavior, real microphone/speaker audio, and ScreenCaptureKit window compositing require verification on a physical Mac.
+- **Linux dev VM vs. physical Mac:** Pure Rust core services, SQLite/FTS5 persistence, frontend UI, Vitest, Clippy, and Tauri compilation run on Linux, but OS Keychain storage, native menu bar template icons, `LaunchAgent` startup, `Fn` push-to-talk, CoreAudio capture/playback, Accessibility, and `ScreenCaptureKit` are macOS-only and report `Unsupported` / `UnavailableSecretStore` honestly on Linux.
+- **Headless macOS CI (`arm64` only today):** GitHub Actions `macos-latest` builds Apple Silicon (`aarch64-apple-darwin`) `.app`/`.dmg` bundles + `SHA256SUMS.txt`, runs workspace tests, `codesign --verify --deep --strict`, and `plutil`. Intel `x86_64`/universal builds are tracked for Phase 10. Interactive TCC grants, Keychain prompts, `LaunchAgent` registration, native `NSSavePanel` sheets, physical `Fn` key behavior, real microphone/speaker audio, and ScreenCaptureKit window compositing require verification on a physical Mac.
+- **Notifications plugin limits:** `tauri-plugin-notification 2.8.1` unconditionally reports `PermissionState::Granted` on desktop without querying macOS, dispatches asynchronously via legacy `NSUserNotificationCenter`, and ignores `.silent()`/`.schedule()`. Juno enforces `native_enabled`, local-clock quiet hours, and optional default sound in Rust before calling `.show()`, and macOS System Settings → Notifications → Juno governs real delivery/sound.
+- **Privacy invariants:** Log/audit/export secret redaction (`redact_logs`) is an always-on non-disableable security invariant. `local_only_mode` is shown honestly as a read-only `Phase 2` status row because Phase 1 makes zero outbound network requests.
+- **Audit chain threat model:** In-DB `audit_chain_head` anchoring and `BEFORE UPDATE`/`DELETE` triggers detect edits, tail truncation, full deletion, and `seq` shifting inside SQLite. An OS-level attacker who drops triggers and rewrites both tables consistently can still forge local history; external anchoring is tracked for Phase 10.
+- **Native exports:** Settings and Diagnostics JSON exports use the native OS Save dialog (`save_export_file`) rather than browser `blob:` downloads for `WKWebView` reliability.
+- **Supply-chain note:** CI workflow actions currently reference major tags (`@v7`, `@v8`, `@v2`, `@stable`); commit-SHA pinning is tracked for Phase 10 hardening.
 
 ---
 
 ## Phase 1 Foundation Checklist
 
 - [x] `.gitignore` excluding `.agents/`, build targets, `node_modules/`, `dist/`, SQLite files, and secrets
-- [x] App icons (`.icns`, PNG sizes, `.ico`), 22×22/44×44 monochrome menu bar template icons, and transparent UI mascot assets generated from `docs/assets/juno-mascot.png`
-- [x] 2-crate Cargo workspace (`crates/juno-core`, `src-tauri`) + strict TypeScript `~6.0.2` / ESLint / Vitest / Vite / Tailwind v4
-- [x] Bundled SQLite + WAL + foreign keys + checksummed forward-only migrations + `VACUUM INTO` pre-migration backup
-- [x] 13-domain `PermissionManager`, 7-category fail-closed `ApprovalQueue`, SHA-256 hash-chained `AuditLogger`
-- [x] `frame_untrusted` (random nonce + closing-tag escape + taint), `SecretRedactor`, `ChaCha20-Poly1305` column cipher
-- [x] `RunControlRegistry`, `BackgroundJobRunner`, startup recovery scanner, `FileService`, `NotificationService`, `AnalyticsService`, safe FTS5 `SearchService`
-- [x] Desktop shell with matte Dark/Light/System themes, all 16 §2 navigation areas, all 17 §24 settings sections (8 live, 9 honest Phase N), `Cmd+K` Command Launcher, `Cmd+Shift+F` FTS5 Global Search, Notification Center, Right Inspector, ErrorBoundary, and `AsyncView`
-- [x] GitHub Actions CI (`frontend`, `rust-linux`, `macos-build` `.dmg` artifact, draft tag `release`)
+- [x] App icons (`.icns`, PNG sizes, `.ico`), 22×22/44×44 monochrome menu bar template icons, and ringing-free transparent UI mascot assets generated from `docs/assets/juno-mascot.png`
+- [x] 2-crate Cargo workspace (`crates/juno-core`, `src-tauri`) + strict TypeScript `~6.0.2` / ESLint / Vitest / Vite / Tailwind v4 (with class-based `@custom-variant dark`)
+- [x] Bundled SQLite + WAL + foreign keys + checksummed forward-only migrations (`0001`, `0002`) + temp-then-rename `VACUUM INTO` backups
+- [x] 13-domain `PermissionManager` (strictly dominating `Ask` precedence, RFC3339 expiry, glob/URL matcher), atomic scoped `ApprovalQueue`, anchored append-only SHA-256 `AuditLogger`
+- [x] `frame_untrusted` (random nonce + null strip + opening/closing-tag escape + taint), hardened `SecretRedactor`, `ChaCha20-Poly1305` column cipher with isolated DEK namespace
+- [x] `RunControlRegistry`, `BackgroundJobRunner` (panic `Drop` guard + cancel-preserving transitions), startup recovery scanner (incl. `queued`/`paused`), RAII `FileService`, `NotificationService`, UTC-accurate `AnalyticsService`, safe FTS5 `SearchService`
+- [x] Desktop shell with matte Dark/Light/System themes (WCAG AA tokens), all 16 §2 navigation areas, all 17 §24 settings sections (8 built & runtime-wired with 2 honest read-only Privacy status rows; 9 honest Phase N views), dynamic user-remappable in-app shortcuts, dynamic `reload::Layer` log level (`RUST_LOG` precedence disclosed), `GlobalSearchModal`, focus-trapped modals, `NotificationDrawer`, `RightPanel`, `ErrorBoundary`, and `AsyncView`
+- [x] GitHub Actions CI (`frontend`, `rust-linux`, `macos-build` `.dmg` + `SHA256SUMS.txt` artifact, draft tag `release` with `sha256sum -c`)

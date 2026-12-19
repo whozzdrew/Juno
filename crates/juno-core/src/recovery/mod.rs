@@ -28,9 +28,13 @@ pub fn run_startup_recovery(
         let affected = conn.execute(
             "UPDATE background_jobs
              SET status = 'interrupted',
-                 error_message = COALESCE(error_message, 'Interrupted when Juno stopped or crashed'),
+                 error_message = COALESCE(error_message, CASE status
+                     WHEN 'queued' THEN 'Queued job interrupted when Juno stopped (persistent scheduler not yet active)'
+                     WHEN 'paused' THEN 'Paused job cannot be automatically resumed after restart'
+                     ELSE 'Interrupted when Juno stopped or crashed'
+                 END),
                  updated_at = ?1
-             WHERE status IN ('running', 'thinking', 'working', 'listening')",
+             WHERE status IN ('queued', 'running', 'thinking', 'working', 'listening', 'paused')",
             params![now],
         )?;
         affected as u64
@@ -52,7 +56,7 @@ pub fn run_startup_recovery(
                 if expired_approvals == 1 { "" } else { "s" }
             ));
         }
-        let _ = notifications.push(NewNotification {
+        notifications.push(NewNotification {
             category: "recovery".to_owned(),
             severity: NotificationSeverity::Warning,
             title: "Recovered from previous session".to_owned(),
@@ -63,7 +67,7 @@ pub fn run_startup_recovery(
             route_link: Some("home".to_owned()),
             entity_type: Some("recovery".to_owned()),
             entity_id: None,
-        });
+        })?;
     }
 
     events.publish(DomainEvent::RecoveryCompleted {

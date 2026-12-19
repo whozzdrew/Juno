@@ -53,7 +53,7 @@ fn settings_persist_across_reopen_and_validate() {
 
         let exported = core.settings.export_json().expect("export");
         assert!(exported.contains("\"contains_secrets\": false"));
-        core.shutdown();
+        core.shutdown().expect("shutdown");
     }
 
     // Reopen fresh DB connection simulating app restart.
@@ -307,9 +307,11 @@ fn audit_hash_chain_detects_tampering_and_redacts_secrets() {
     assert!(ok.valid);
     assert_eq!(ok.entries_checked, 1);
 
-    // Tamper directly in SQLite and confirm verification catches it.
+    // Tamper directly in SQLite (dropping trigger as an OS-level attacker) and confirm hash verification catches it.
     {
         let conn = core.db.lock().expect("lock");
+        conn.execute_batch("DROP TRIGGER trg_audit_logs_no_update;")
+            .expect("drop trigger");
         conn.execute(
             "UPDATE audit_logs SET redacted_summary = 'forged entry' WHERE seq = ?1",
             rusqlite::params![entry.seq],

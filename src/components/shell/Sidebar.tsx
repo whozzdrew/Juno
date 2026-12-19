@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { JunoMark } from "@/components/ui/JunoMark";
+import { formatShortcutDisplay } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { NAV_GROUPS, NAV_ITEMS, type NavId } from "@/types/nav";
@@ -49,9 +50,13 @@ export function Sidebar() {
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const collapsed = useAppStore((s) => s.settings.appearance.sidebar_collapsed);
   const compact = useAppStore((s) => s.settings.appearance.compact_sidebar);
+  const toggleSidebarBinding = useAppStore(
+    (s) => s.settings.shortcuts.bindings["toggle_sidebar"] ?? "",
+  );
   const toggleSidebar = useAppStore((s) => s.toggleSidebar);
   const overview = useAppStore((s) => s.overview);
 
+  const toggleHint = formatShortcutDisplay(toggleSidebarBinding);
   const pendingApprovals = overview?.pending_approvals ?? 0;
   const activeJobs = overview?.active_jobs ?? 0;
 
@@ -72,6 +77,7 @@ export function Sidebar() {
         <button
           type="button"
           onClick={() => setActiveNav("home")}
+          aria-label="Juno Home"
           className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--ring)]"
           title="Juno Home"
         >
@@ -88,7 +94,7 @@ export function Sidebar() {
             type="button"
             onClick={() => void toggleSidebar()}
             aria-label="Collapse sidebar"
-            title="Collapse sidebar (Cmd+B)"
+            title={toggleHint ? `Collapse sidebar (${toggleHint})` : "Collapse sidebar"}
             className="rounded-md p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
           >
             <PanelLeftClose className="h-3.5 w-3.5" />
@@ -118,6 +124,9 @@ export function Sidebar() {
                     : showJobsBadge
                       ? activeJobs
                       : 0;
+                  const collapsedLabel = item.built
+                    ? item.label
+                    : `${item.label} (Phase ${item.phase})`;
 
                   return (
                     <li key={item.id}>
@@ -125,13 +134,8 @@ export function Sidebar() {
                         type="button"
                         onClick={() => setActiveNav(item.id)}
                         aria-current={isActive ? "page" : undefined}
-                        title={
-                          collapsed
-                            ? item.built
-                              ? item.label
-                              : `${item.label} (Phase ${item.phase})`
-                            : undefined
-                        }
+                        aria-label={collapsed ? collapsedLabel : undefined}
+                        title={collapsed ? collapsedLabel : undefined}
                         className={cn(
                           "group flex w-full items-center rounded-lg transition-colors",
                           compact ? "py-1 text-[12.5px]" : "py-1.5 text-[13px]",
@@ -159,7 +163,7 @@ export function Sidebar() {
                             className={cn(
                               "ml-2 inline-flex min-w-[18px] items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums",
                               showApprovalBadge
-                                ? "bg-[var(--accent-warm)]/20 text-[var(--accent-warm)]"
+                                ? "bg-[var(--accent-warm)] text-[var(--accent-ink)]"
                                 : "bg-[var(--bg-surface)] text-[var(--text-secondary)] border border-[var(--border-subtle)]",
                             )}
                           >
@@ -187,7 +191,7 @@ export function Sidebar() {
             type="button"
             onClick={() => void toggleSidebar()}
             aria-label="Expand sidebar"
-            title="Expand sidebar (Cmd+B)"
+            title={toggleHint ? `Expand sidebar (${toggleHint})` : "Expand sidebar"}
             className="flex w-full items-center justify-center rounded-lg py-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
           >
             <PanelLeftOpen className="h-4 w-4" />
