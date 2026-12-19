@@ -1,0 +1,188 @@
+import { Command, Search, Settings, ShieldCheck } from "lucide-react";
+import { JunoMark } from "@/components/ui/JunoMark";
+import { greetingForHour } from "@/lib/utils";
+import { useAppStore } from "@/stores/appStore";
+
+export function HomeView() {
+  const overview = useAppStore((s) => s.overview);
+  const settings = useAppStore((s) => s.settings);
+  const platform = useAppStore((s) => s.platform);
+  const backendError = useAppStore((s) => s.backendError);
+  const setActiveNav = useAppStore((s) => s.setActiveNav);
+  const setActiveSettingsSection = useAppStore((s) => s.setActiveSettingsSection);
+  const setCommandLauncherOpen = useAppStore((s) => s.setCommandLauncherOpen);
+  const setGlobalSearchOpen = useAppStore((s) => s.setGlobalSearchOpen);
+
+  const greeting = greetingForHour(new Date().getHours(), settings.general.display_name);
+
+  const metrics = [
+    {
+      label: "Pending approvals",
+      value: String(overview?.pending_approvals ?? 0),
+      note: overview?.pending_approvals ? "Awaiting review" : "Queue clear",
+    },
+    {
+      label: "Active jobs",
+      value: String(overview?.active_jobs ?? 0),
+      note: overview?.active_jobs ? "Running in background" : "Idle",
+    },
+    {
+      label: "Providers connected",
+      value: String(overview?.providers_configured ?? 0),
+      note: "Provider setup in Phase 2",
+    },
+    {
+      label: "Audit events",
+      value: String(overview?.audit_entries ?? 0),
+      note: "Hash-chained SQLite log",
+    },
+    {
+      label: "Indexed memories",
+      value: String(overview?.memory_items_count ?? 0),
+      note: "FTS5 ready",
+    },
+    {
+      label: "Projects",
+      value: String(overview?.projects_count ?? 0),
+      note: "Workspaces in Phase 2",
+    },
+  ];
+
+  const roadmapStrip = [
+    { phase: 2, label: "AI Chat, Providers & Memory" },
+    { phase: 3, label: "Voice & WhisperFlow Pill" },
+    { phase: 4, label: "Agents & Agent Studio" },
+    { phase: 5, label: "Swarms & Chains" },
+    { phase: 6, label: "Computer Control & AI Cursor" },
+    { phase: 7, label: "Built-in Browser" },
+    { phase: 8, label: "Skills, MCP & DevEnv" },
+    { phase: 9, label: "Secretary, Research & Creative" },
+  ];
+
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-8 space-y-8">
+      {/* Greeting header */}
+      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-center gap-4">
+          <JunoMark size="md" variant="badge" />
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              {greeting}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              {overview
+                ? `Local SQLite store ready (${overview.db_status.journal_mode.toUpperCase()}, schema v${overview.db_status.schema_version}).`
+                : backendError?.code === "NotInDesktopRuntime"
+                  ? "Running in browser preview mode without the Tauri Rust backend attached."
+                  : "Connecting to Juno's local desktop core…"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setCommandLauncherOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+          >
+            <Command className="h-3.5 w-3.5" />
+            Command Launcher
+          </button>
+          <button
+            type="button"
+            onClick={() => setGlobalSearchOpen(true)}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <Search className="h-3.5 w-3.5" />
+            Search
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSettingsSection("security");
+              setActiveNav("settings");
+            }}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Security
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveNav("settings")}
+            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+          >
+            <Settings className="h-3.5 w-3.5" />
+            Settings
+          </button>
+        </div>
+      </section>
+
+      {/* Live operational counters (real SQLite state only — zero fabricated stats) */}
+      <section aria-label="Operational status">
+        <div className="mb-3 flex items-center justify-between">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Live Operational State
+          </h3>
+          <span className="text-[11px] text-[var(--text-muted)]">
+            {platform ? `${platform.os_version} · Keychain ${platform.keychain_backend}` : "Read from SQLite"}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--border-subtle)] md:grid-cols-3">
+          {metrics.map((m) => (
+            <div key={m.label} className="bg-[var(--bg-surface)] px-4 py-4">
+              <p className="text-[11.5px] text-[var(--text-secondary)]">{m.label}</p>
+              <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
+                {m.value}
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--text-muted)]">{m.note}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Activity & Honest phase roadmap */}
+      <section className="grid gap-6 md:grid-cols-5">
+        <div className="md:col-span-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Recent Activity
+          </h3>
+          {overview && overview.audit_entries > 0 ? (
+            <p className="mt-3 text-xs text-[var(--text-secondary)]">
+              {overview.audit_entries} audit event{overview.audit_entries === 1 ? "" : "s"} recorded
+              in the local database. Open Settings → Security to inspect the hash-chained trail.
+            </p>
+          ) : (
+            <div className="mt-4 py-6 text-center">
+              <p className="text-sm font-medium text-[var(--text-primary)]">No activity yet</p>
+              <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
+                Real conversations, agent runs, approvals, and background jobs will appear here as
+                subsequent phases connect.
+              </p>
+            </div>
+          )}
+        </div>
+
+        <div className="md:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+            Upcoming Phases
+          </h3>
+          <ul className="mt-3 space-y-2">
+            {roadmapStrip.map((entry) => (
+              <li
+                key={entry.phase}
+                className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"
+              >
+                <span className="truncate">{entry.label}</span>
+                <span className="font-mono text-[10.5px] text-[var(--text-muted)] shrink-0">
+                  P{entry.phase}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+    </div>
+  );
+}

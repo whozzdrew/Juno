@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>Juno</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>ITSAppUsesNonExemptEncryption</key>
+  <false/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Juno uses the microphone only when you actively trigger push-to-talk or explicitly enable continuous voice mode.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Juno uses macOS speech recognition to transcribe your spoken requests when local Apple speech recognition is selected.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Juno uses Apple Events when you explicitly authorize automation tasks that control or query other macOS apps.</string>
+  <key>NSScreenCaptureUsageDescription</key>
+  <string>Juno captures your screen only when you explicitly start a Computer Control or screenshot analysis task.</string>
+</dict>
+</plist>

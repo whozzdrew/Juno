@@ -1,0 +1,61 @@
+# Teamwork / agent metadata (NEVER commit)
+.agents/
+
+# Rust / Cargo / Tauri
+/target/
+/src-tauri/target/
+**/*.rs.bk
+*.pdb
+# Note: keep Cargo.lock committed for this desktop application
+
+# Node / Frontend / Vite / Tests
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Environment & secrets / signing keys
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+*.mobileprovision
+*.certSigningRequest
+tauri.key
+tauri.key.pub
+
+# Local runtime DBs, logs, scratch data
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+.juno/
+scratch/
+
+# macOS / OS / Editors
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~

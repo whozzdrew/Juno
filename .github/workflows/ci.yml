@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend (lint, typecheck, test, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+
+  rust-linux:
+    name: Rust & Tauri check (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Tauri 2 Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libxdo-dev \
+            libssl-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libasound2-dev \
+            libsqlite3-dev
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Build frontend assets for Tauri context
+        run: |
+          npm ci
+          npm run build
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  macos-build:
+    name: macOS Build (.app / .dmg)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Log runner macOS & Xcode versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          uname -m
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Install frontend dependencies & build dist
+        run: |
+          npm ci
+          npm run build
+      - name: Clippy (macOS native cfg paths)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test workspace on macOS
+        run: cargo test --workspace
+      - name: Build Juno.app and .dmg (arm64)
+        run: npx tauri build --target aarch64-apple-darwin --bundles app,dmg
+      - name: Verify .app, .dmg, codesign, entitlements & Info.plist
+        run: |
+          APP_PATH="src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Juno.app"
+          DMG_DIR="src-tauri/target/aarch64-apple-darwin/release/bundle/dmg"
+          test -d "$APP_PATH"
+          ls -lh "$DMG_DIR"/*.dmg
+          codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+          codesign -d --entitlements :- "$APP_PATH"
+          plutil -p "$APP_PATH/Contents/Info.plist"
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: juno-macos-arm64-dmg
+          path: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Draft GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [frontend, rust-linux, macos-build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: juno-macos-arm64-dmg
+          path: artifacts
+      - name: Generate SHA-256 checksums
+        run: |
+          cd artifacts
+          sha256sum *.dmg > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" artifacts/*.dmg artifacts/SHA256SUMS.txt \
+            --draft \
+            --generate-notes \
+            --title "Juno ${GITHUB_REF_NAME}" \
+            --notes "Ad-hoc signed macOS arm64 build (unsigned/unnotarized). On macOS 15+, open via System Settings → Privacy & Security → Open Anyway (or \`xattr -dr com.apple.quarantine /Applications/Juno.app\`)."

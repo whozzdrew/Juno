@@ -1,0 +1,180 @@
+import { useEffect } from "react";
+import { MotionConfig, motion } from "framer-motion";
+import { X } from "lucide-react";
+import { CommandLauncher } from "@/components/shell/CommandLauncher";
+import { GlobalSearchModal } from "@/components/shell/GlobalSearchModal";
+import { NotificationDrawer } from "@/components/shell/NotificationDrawer";
+import { RightPanel } from "@/components/shell/RightPanel";
+import { Sidebar } from "@/components/shell/Sidebar";
+import { StatusBar } from "@/components/shell/StatusBar";
+import { TopBar } from "@/components/shell/TopBar";
+import { ComingInPhase } from "@/components/ui/ComingInPhase";
+import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { AnalyticsView } from "@/features/analytics/AnalyticsView";
+import { HomeView } from "@/features/home/HomeView";
+import { SettingsView } from "@/features/settings/SettingsView";
+import { ipc } from "@/lib/ipc";
+import { applyThemeToDocument, useAppStore } from "@/stores/appStore";
+import { NAV_ITEMS, type NavId } from "@/types/nav";
+
+const DIGIT_NAV_MAP: Record<string, NavId> = {
+  "1": "home",
+  "2": "chat",
+  "3": "agents",
+  "4": "swarms",
+  "5": "chains",
+  "6": "workflows",
+  "7": "computer",
+  "8": "browser",
+  "9": "analytics",
+};
+
+export function App() {
+  const activeNav = useAppStore((s) => s.activeNav);
+  const rightPanelOpen = useAppStore((s) => s.settings.appearance.right_panel_open);
+  const theme = useAppStore((s) => s.settings.appearance.theme);
+  const reducedMotion = useAppStore((s) => s.settings.appearance.reduced_motion);
+  const toastError = useAppStore((s) => s.toastError);
+  const clearToastError = useAppStore((s) => s.clearToastError);
+  const bootstrap = useAppStore((s) => s.bootstrap);
+  const refreshOperationalState = useAppStore((s) => s.refreshOperationalState);
+
+  useEffect(() => {
+    void bootstrap();
+  }, [bootstrap]);
+
+  // Listen to live backend domain events pushed over Tauri IPC.
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void ipc.subscribeDomainEvents(() => {
+      if (!disposed) void refreshOperationalState();
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [refreshOperationalState]);
+
+  // Follow OS appearance changes live when ThemeMode === 'system'.
+  useEffect(() => {
+    applyThemeToDocument(theme);
+    if (theme !== "system" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const listener = () => applyThemeToDocument("system");
+    mq.addEventListener("change", listener);
+    return () => mq.removeEventListener("change", listener);
+  }, [theme]);
+
+  // Global in-app keyboard navigation (Cmd+K, Cmd+Shift+F, Cmd+1..9, Cmd+,, Cmd+B, Escape).
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const store = useAppStore.getState();
+      const mod = e.metaKey || e.ctrlKey;
+
+      if (e.key === "Escape") {
+        if (store.commandLauncherOpen) store.setCommandLauncherOpen(false);
+        else if (store.globalSearchOpen) store.setGlobalSearchOpen(false);
+        else if (store.notificationsOpen) store.setNotificationsOpen(false);
+        return;
+      }
+
+      if (!mod) return;
+      const lower = e.key.toLowerCase();
+      if (lower === "k" && !e.shiftKey) {
+        e.preventDefault();
+        store.setCommandLauncherOpen(!store.commandLauncherOpen);
+      } else if (lower === "f" && e.shiftKey) {
+        e.preventDefault();
+        store.setGlobalSearchOpen(!store.globalSearchOpen);
+      } else if (e.key === ",") {
+        e.preventDefault();
+        store.setActiveNav("settings");
+      } else if (lower === "b" && !e.shiftKey) {
+        e.preventDefault();
+        void store.toggleSidebar();
+      } else if (!e.shiftKey && DIGIT_NAV_MAP[e.key]) {
+        const target = DIGIT_NAV_MAP[e.key];
+        if (target) {
+          e.preventDefault();
+          store.setActiveNav(target);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const currentMeta = NAV_ITEMS.find((n) => n.id === activeNav) ?? NAV_ITEMS[0];
+
+  const renderMainView = () => {
+    if (activeNav === "home") return <HomeView />;
+    if (activeNav === "analytics") return <AnalyticsView />;
+    if (activeNav === "settings") return <SettingsView />;
+    return (
+      <ComingInPhase
+        phase={currentMeta?.phase ?? 2}
+        title={currentMeta?.label ?? activeNav}
+        summary={currentMeta?.summary ?? "Scheduled for a later phase."}
+        plannedCapabilities={currentMeta?.plannedCapabilities ?? []}
+      />
+    );
+  };
+
+  return (
+    <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
+      <div className="flex h-full w-full overflow-hidden bg-[var(--bg-app)] text-[var(--text-primary)]">
+        <Sidebar />
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <TopBar />
+
+          {toastError && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-5 py-2 text-xs text-[var(--text-secondary)]"
+            >
+              <span className="truncate">{toastError}</span>
+              <button
+                type="button"
+                onClick={clearToastError}
+                aria-label="Dismiss notice"
+                className="rounded p-0.5 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          <main className="surface-scroll relative min-h-0 flex-1">
+            <ErrorBoundary resetKey={activeNav}>
+              <motion.div
+                key={activeNav}
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.16, ease: "easeOut" }}
+                className="h-full"
+              >
+                {renderMainView()}
+              </motion.div>
+            </ErrorBoundary>
+          </main>
+
+          <StatusBar />
+        </div>
+
+        {rightPanelOpen && <RightPanel />}
+
+        <CommandLauncher />
+        <GlobalSearchModal />
+        <NotificationDrawer />
+      </div>
+    </MotionConfig>
+  );
+}
+
+export default App;

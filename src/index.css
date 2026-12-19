@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root,
+.dark {
+  --bg-app: #0c0c0d;
+  --bg-sidebar: #111113;
+  --bg-surface: #151517;
+  --bg-elevated: #1d1d20;
+  --bg-hover: #232327;
+  --border-subtle: #252528;
+  --border-strong: #37373c;
+  --text-primary: #f2efe9;
+  --text-secondary: #a4a19a;
+  --text-muted: #706e69;
+  --accent: #eae5d9;
+  --accent-ink: #111113;
+  --accent-warm: #d49b54;
+  --danger: #df6c65;
+  --success: #6db085;
+  --ring: #eae5d9;
+  color-scheme: dark;
+}
+
+.light {
+  --bg-app: #f7f6f2;
+  --bg-sidebar: #efede7;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eae6dd;
+  --bg-hover: #e5e1d8;
+  --border-subtle: #e0dcd1;
+  --border-strong: #cac4b6;
+  --text-primary: #141415;
+  --text-secondary: #58554f;
+  --text-muted: #827e75;
+  --accent: #141415;
+  --accent-ink: #f7f6f2;
+  --accent-warm: #ad7225;
+  --danger: #be4842;
+  --success: #3c7e54;
+  --ring: #141415;
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui,
+      sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  :focus-visible {
+    outline: 1.5px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+.surface-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.surface-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.surface-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.surface-scroll::-webkit-scrollbar-thumb {
+  background-color: var(--border-strong);
+  border-radius: 9999px;
+}
