@@ -74,28 +74,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Swarms",
     group: "Orchestration",
     phase: 5,
-    built: false,
+    built: true,
     summary:
       "Multi-agent orchestration coordinating parallel and sequential subtasks with persistent Agent Rooms.",
-    plannedCapabilities: [
-      "Auto and manual agent selection with dependency DAG planning and cycle validation",
-      "Real-time execution graph driven strictly by backend events and token budgets",
-      "Persistent collaboration rooms recording agent messages, decisions, and outputs",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "chains",
     label: "Chains",
     group: "Orchestration",
     phase: 5,
-    built: false,
+    built: true,
     summary:
       "Visual 20-node workflow graph builder with branching, bounded loops, error handlers, and approval checkpoints.",
-    plannedCapabilities: [
-      "Drag-and-drop graph editor covering all 20 node types from SPEC §8",
-      "Step-by-step execution debugger, retry policies, and import/export",
-      "Natural-language draft generator validated before saving or running",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "workflows",

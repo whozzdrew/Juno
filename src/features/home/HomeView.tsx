@@ -57,7 +57,6 @@ export function HomeView() {
   ];
 
   const roadmapStrip = [
-    { phase: 5, label: "Swarms & Chains" },
     { phase: 6, label: "Computer Control & AI Cursor" },
     { phase: 7, label: "Built-in Browser" },
     { phase: 8, label: "Skills, MCP & DevEnv" },

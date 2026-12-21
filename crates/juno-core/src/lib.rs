@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod analytics;
+pub mod chains;
 pub mod chat;
 pub mod credentials;
 pub mod db;
@@ -19,10 +20,12 @@ pub mod run_control;
 pub mod search;
 pub mod security;
 pub mod settings;
+pub mod swarms;
 pub mod voice;
 
 use crate::agents::AgentService;
 use crate::analytics::AnalyticsService;
+use crate::chains::ChainService;
 use crate::chat::ChatService;
 use crate::credentials::SecretStore;
 use crate::db::{Database, DbStatus};
@@ -41,6 +44,7 @@ use crate::run_control::RunControlRegistry;
 use crate::search::SearchService;
 use crate::security::SecretRedactor;
 use crate::settings::SettingsService;
+use crate::swarms::SwarmService;
 use crate::voice::VoiceEngine;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -100,6 +104,8 @@ pub struct JunoCore {
     pub chat: ChatService,
     pub voice: VoiceEngine,
     pub agents: AgentService,
+    pub swarms: SwarmService,
+    pub chains: ChainService,
     pub recovery: RecoveryReport,
 }
 
@@ -167,6 +173,23 @@ impl JunoCore {
             controls.clone(),
             events.clone(),
         );
+        let swarms = SwarmService::new(
+            db.clone(),
+            agents.clone(),
+            approvals.clone(),
+            controls.clone(),
+            events.clone(),
+        );
+        let chains = ChainService::new(
+            db.clone(),
+            providers.clone(),
+            router.clone(),
+            agents.clone(),
+            memory.clone(),
+            approvals.clone(),
+            controls.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -192,6 +215,8 @@ impl JunoCore {
             chat,
             voice,
             agents,
+            swarms,
+            chains,
             recovery,
         })
     }

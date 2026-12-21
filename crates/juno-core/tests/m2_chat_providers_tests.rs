@@ -380,9 +380,15 @@ fn memory_projects_attachments_intent_and_slash_commands() {
             .active_now
     );
     assert!(
+        cmds.iter()
+            .find(|c| c.command == "/swarm")
+            .unwrap()
+            .active_now
+    );
+    assert!(
         !cmds
             .iter()
-            .find(|c| c.command == "/swarm")
+            .find(|c| c.command == "/computer")
             .unwrap()
             .active_now
     );

@@ -914,3 +914,173 @@ export interface AgentDefaultsSettings {
   default_budget_limit_usd: number | null;
   require_approval_for_mutating_tools: boolean;
 }
+
+// ── Phase 5: Swarms & Visual Chains ───────────────────────────────────────────
+
+export interface AgentRoomRecord {
+  id: string;
+  project_id: string | null;
+  swarm_id: string | null;
+  title: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SwarmTaskSpec {
+  key: string;
+  title: string;
+  instructions: string;
+  agent_id: string | null;
+  depends_on_keys: string[];
+  max_retries: number | null;
+  requires_approval: boolean | null;
+}
+
+export interface CreateSwarmInput {
+  project_id: string | null;
+  conversation_id: string | null;
+  goal: string;
+  selection_mode: "auto" | "manual";
+  max_concurrency: number | null;
+  budget_limit_usd: number | null;
+  tasks: SwarmTaskSpec[];
+}
+
+export interface SwarmRecord {
+  id: string;
+  project_id: string | null;
+  conversation_id: string | null;
+  room_id: string | null;
+  goal: string;
+  selection_mode: string;
+  status: string;
+  max_concurrency: number;
+  budget_limit_usd: number | null;
+  tokens_used: number;
+  cost_usd: number;
+  final_output: string | null;
+  verification_summary: string | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export interface SwarmTaskRecord {
+  id: string;
+  swarm_id: string;
+  agent_id: string | null;
+  title: string;
+  instructions: string;
+  status: string;
+  attempt_count: number;
+  max_retries: number;
+  requires_approval: boolean;
+  approval_id: string | null;
+  depends_on: string[];
+  output_text: string | null;
+  error_message: string | null;
+  tokens_used: number;
+  cost_usd: number;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export interface SwarmMessageRecord {
+  id: string;
+  swarm_id: string;
+  room_id: string | null;
+  from_agent_id: string | null;
+  to_agent_id: string | null;
+  task_id: string | null;
+  msg_type: string;
+  content: string;
+  created_at: string;
+}
+
+export interface SwarmDetail {
+  swarm: SwarmRecord;
+  room: AgentRoomRecord | null;
+  tasks: SwarmTaskRecord[];
+  messages: SwarmMessageRecord[];
+}
+
+export interface ChainNodeTypeMeta {
+  node_type: string;
+  label: string;
+  category: string;
+  phase: number;
+  executable_now: boolean;
+  description: string;
+}
+
+export interface ChainNode {
+  id: string;
+  node_type: string;
+  label: string;
+  x: number;
+  y: number;
+  config: Record<string, unknown>;
+}
+
+export interface ChainEdge {
+  id: string;
+  source: string;
+  target: string;
+  condition: string | null;
+}
+
+export interface ChainGraph {
+  nodes: ChainNode[];
+  edges: ChainEdge[];
+}
+
+export interface ChainRecord {
+  id: string;
+  project_id: string | null;
+  name: string;
+  description: string;
+  graph: ChainGraph;
+  version: number;
+  is_template: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SaveChainInput {
+  id: string | null;
+  project_id: string | null;
+  name: string;
+  description: string;
+  graph: ChainGraph;
+}
+
+export interface ChainNodeRunRecord {
+  id: string;
+  chain_run_id: string;
+  node_id: string;
+  node_type: string;
+  attempt: number;
+  status: string;
+  input_json: Record<string, unknown>;
+  output_json: Record<string, unknown> | null;
+  error_message: string | null;
+  duration_ms: number | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface ChainRunRecord {
+  id: string;
+  chain_id: string;
+  chain_version: number;
+  status: string;
+  input_json: Record<string, unknown>;
+  output_json: Record<string, unknown> | null;
+  current_node_id: string | null;
+  error_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+  node_runs: ChainNodeRunRecord[];
+}

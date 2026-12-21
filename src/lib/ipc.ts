@@ -61,6 +61,15 @@ import type {
   BuiltinToolMeta,
   CreateAgentInput,
   UpdateAgentInput,
+  ChainGraph,
+  ChainNodeTypeMeta,
+  ChainRecord,
+  ChainRunRecord,
+  CreateSwarmInput,
+  SaveChainInput,
+  SwarmDetail,
+  SwarmMessageRecord,
+  SwarmRecord,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -370,6 +379,27 @@ export const ipc = {
   cancelAgentRun: (runId: string) => call<boolean>("cancel_agent_run", { runId }),
   listAgentRuns: (agentId?: string | null, limit = 30) =>
     call<AgentRunRecord[]>("list_agent_runs", { agentId: agentId ?? null, limit }),
+
+  // ── Phase 5: Swarms & Visual Chains ───────────────────────────────────────
+  createSwarm: (input: CreateSwarmInput) => call<SwarmDetail>("create_swarm", { input }),
+  listSwarms: (limit = 30) => call<SwarmRecord[]>("list_swarms", { limit }),
+  getSwarmDetail: (swarmId: string) => call<SwarmDetail>("get_swarm_detail", { swarmId }),
+  runSwarm: (swarmId: string) => call<SwarmDetail>("run_swarm", { swarmId }),
+  pauseSwarm: (swarmId: string) => call<boolean>("pause_swarm", { swarmId }),
+  resumeSwarm: (swarmId: string) => call<boolean>("resume_swarm", { swarmId }),
+  cancelSwarm: (swarmId: string) => call<boolean>("cancel_swarm", { swarmId }),
+  postSwarmMessage: (swarmId: string, roomId: string | null, content: string) =>
+    call<SwarmMessageRecord>("post_swarm_message", { swarmId, roomId, content }),
+  listChainNodeCatalog: () => call<ChainNodeTypeMeta[]>("list_chain_node_catalog"),
+  listChains: () => call<ChainRecord[]>("list_chains"),
+  saveChain: (input: SaveChainInput) => call<ChainRecord>("save_chain", { input }),
+  deleteChain: (id: string) => call<void>("delete_chain", { id }),
+  generateChainFromNl: (description: string) =>
+    call<ChainGraph>("generate_chain_from_nl", { description }),
+  runChain: (chainId: string, input: Record<string, unknown>) =>
+    call<ChainRunRecord>("run_chain", { chainId, input }),
+  listChainRuns: (chainId: string, limit = 20) =>
+    call<ChainRunRecord[]>("list_chain_runs", { chainId, limit }),
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

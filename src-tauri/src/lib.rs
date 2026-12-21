@@ -211,6 +211,21 @@ pub fn run() {
             commands::agents::run_agent,
             commands::agents::cancel_agent_run,
             commands::agents::list_agent_runs,
+            commands::orchestration::create_swarm,
+            commands::orchestration::list_swarms,
+            commands::orchestration::get_swarm_detail,
+            commands::orchestration::run_swarm,
+            commands::orchestration::pause_swarm,
+            commands::orchestration::resume_swarm,
+            commands::orchestration::cancel_swarm,
+            commands::orchestration::post_swarm_message,
+            commands::orchestration::list_chain_node_catalog,
+            commands::orchestration::list_chains,
+            commands::orchestration::save_chain,
+            commands::orchestration::delete_chain,
+            commands::orchestration::generate_chain_from_nl,
+            commands::orchestration::run_chain,
+            commands::orchestration::list_chain_runs,
         ]);
 
     let app = builder

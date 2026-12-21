@@ -3,6 +3,7 @@ pub mod chat;
 pub mod jobs;
 pub mod memory;
 pub mod notifications;
+pub mod orchestration;
 pub mod projects;
 pub mod providers;
 pub mod security;

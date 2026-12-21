@@ -125,16 +125,16 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/swarm".to_owned(),
-            description: "Launch a multi-agent swarm (Phase 5)".to_owned(),
+            description: "Launch a multi-agent swarm".to_owned(),
             phase: 5,
-            active_now: false,
+            active_now: true,
             target_nav: Some("swarms".to_owned()),
         },
         SlashCommandMeta {
             command: "/chain".to_owned(),
-            description: "Open the visual chain builder (Phase 5)".to_owned(),
+            description: "Open the visual chain builder".to_owned(),
             phase: 5,
-            active_now: false,
+            active_now: true,
             target_nav: Some("chains".to_owned()),
         },
         SlashCommandMeta {

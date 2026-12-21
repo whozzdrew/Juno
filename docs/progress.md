@@ -77,3 +77,23 @@
 **Remaining limitations:**
 - MCP and Skill tool bindings (`agent_skill_assignments`, `agent_mcp_assignments`) are schema-ready and will populate once Phase 8 (Skills & MCP) lands.
 - AI image generation for avatars requires a configured image-capable provider; library glyphs, color customization, and image uploads work locally without any API key.
+
+## M5 — Swarms & Visual Chains (2026-12-20)
+
+**What works:**
+- Forward-only checksummed migration `0006_p5_orchestration.sql` (`agent_rooms`, `swarms`, `swarm_tasks`, `swarm_task_deps`, `swarm_messages`, `chains`, `chain_runs`, `chain_node_runs`).
+- Pure-Rust `SwarmService` (`crates/juno-core/src/swarms/`):
+  - Kahn's topological cycle detection rejecting cyclic or dangling dependencies before creation.
+  - Concurrent wave DAG executor (`tokio::sync::Semaphore` enforcing `max_concurrency`) supporting parallel and dependent sequential tasks, `frame_untrusted`-wrapped upstream context sharing, per-task retries, `ApprovalQueue` checkpoints, USD budget circuit breakers, pause/resume/cancel via `RunControlRegistry`, real agent-to-agent messages persisted in `agent_rooms`/`swarm_messages`, and final verification summary.
+- Pure-Rust `ChainService` (`crates/juno-core/src/chains/`):
+  - All 20 §8 node types cataloged with honest phase gating (`computer` P6, `browser` P7, `mcp`/`skill`/`code` P8 return honest `UnsupportedPlatform` errors until their phase ships — zero simulation).
+  - Graph cycle validation, versioned persistence, topological + conditional branching + bounded loop + memory + prompt/model/agent + approval-gate execution, per-node debug traces, and natural-language chain drafting via configured LLM.
+- Thin Tauri IPC wrappers (`src-tauri/src/commands/orchestration.rs`) and `/swarm` + `/chain` slash commands enabled.
+- Frontend UI: `SwarmsView.tsx` (Swarm Planner, live DAG task cards, pause/cancel controls, persistent Agent Room transcript) and `ChainsView.tsx` (`@xyflow/react` visual graph editor with all 20 node types, NL draft generator, and run debugger).
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`25/25` incl. `src/test/m5.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m5_orchestration_tests.rs`): DAG cycle/unknown-dep rejection, real parallel + sequential swarm execution against a local mock SSE server with Agent Room messages & verification summary, 20-node catalog verification, conditional branching chain execution, and honest Phase 6 node gating.
+
+**Remaining limitations:**
+- Phase 6–8 chain node types (`computer`, `browser`, `mcp`, `skill`, `code`) are placeable in the visual editor with honest `P6`/`P7`/`P8` badges and return explicit phase-gated errors until their respective phases are wired.
