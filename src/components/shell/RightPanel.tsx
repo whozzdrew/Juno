@@ -17,17 +17,17 @@ export function RightPanel() {
   return (
     <aside
       aria-label="Contextual inspector"
-      className="flex h-full w-[280px] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-sidebar)]"
+      className="liquid-sidebar flex h-full w-[284px] shrink-0 flex-col border-l border-[var(--border-subtle)]"
     >
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-        <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+      <div className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] px-4">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
           Inspector
         </span>
         <button
           type="button"
           onClick={() => void toggleRightPanel()}
           aria-label="Close contextual panel"
-          className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+          className="rounded-full p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
         >
           <X className="h-3.5 w-3.5" />
         </button>

@@ -1,4 +1,4 @@
-import { Command, Search, Settings, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Command, MessageSquare, Search, Settings, ShieldCheck } from "lucide-react";
 import { JunoMark } from "@/components/ui/JunoMark";
 import { greetingForHour } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
@@ -67,30 +67,43 @@ export function HomeView() {
   ];
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8 space-y-8">
-      {/* Greeting header */}
-      <section className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-center gap-4">
-          <JunoMark size="md" variant="badge" />
-          <div>
-            <h2 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              {greeting}
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              {overview
-                ? `Local SQLite store ready (${overview.db_status.journal_mode.toUpperCase()}, schema v${overview.db_status.schema_version}).`
-                : backendError?.code === "NotInDesktopRuntime"
-                  ? "Running in browser preview mode without the Tauri Rust backend attached."
-                  : "Connecting to Juno's local desktop core…"}
-            </p>
-          </div>
+    <div className="mx-auto max-w-4xl px-8 py-10 space-y-10">
+      {/* Calm Grokbot-style Welcome Hero */}
+      <section className="flex flex-col items-center text-center space-y-5 pt-2">
+        <JunoMark size="lg" variant="badge" />
+        <div className="space-y-1.5">
+          <h2 className="text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
+            {greeting}
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {overview
+              ? `Local SQLite store ready (${overview.db_status.journal_mode.toUpperCase()}, schema v${overview.db_status.schema_version}).`
+              : backendError?.code === "NotInDesktopRuntime"
+                ? "Running in browser preview mode without the Tauri Rust backend attached."
+                : "Connecting to Juno's local desktop core…"}
+          </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        {/* Floating Liquid Glass Quick-Message Launcher */}
+        <button
+          type="button"
+          onClick={() => setActiveNav("chat")}
+          className="liquid-glass flex w-full max-w-xl items-center justify-between gap-3 rounded-full border border-[var(--border-strong)] px-5 py-3 text-left text-sm text-[var(--text-muted)] hover:border-[var(--ring)] hover:text-[var(--text-primary)] transition-all"
+        >
+          <span className="flex items-center gap-2.5">
+            <MessageSquare className="h-4 w-4 text-[var(--text-secondary)]" />
+            <span>Message Juno or hold Fn to talk…</span>
+          </span>
+          <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)]">
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </span>
+        </button>
+
+        <div className="flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={() => setCommandLauncherOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:opacity-90"
           >
             <Command className="h-3.5 w-3.5" />
             Command Launcher
@@ -98,7 +111,7 @@ export function HomeView() {
           <button
             type="button"
             onClick={() => setGlobalSearchOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <Search className="h-3.5 w-3.5" />
             Search
@@ -109,7 +122,7 @@ export function HomeView() {
               setActiveSettingsSection("security");
               setActiveNav("settings");
             }}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
             Security
@@ -117,7 +130,7 @@ export function HomeView() {
           <button
             type="button"
             onClick={() => setActiveNav("settings")}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
           >
             <Settings className="h-3.5 w-3.5" />
             Settings
@@ -125,10 +138,10 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* Live operational counters (real SQLite state only — zero fabricated stats) */}
-      <section aria-label="Operational status">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+      {/* Airy Rounded Status Cards */}
+      <section aria-label="Operational status" className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Live Operational State
           </h3>
           <span className="text-[11px] text-[var(--text-muted)]">
@@ -140,10 +153,13 @@ export function HomeView() {
           </span>
         </div>
 
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--border-subtle)] md:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
           {metrics.map((m) => (
-            <div key={m.label} className="bg-[var(--bg-surface)] px-4 py-4">
-              <p className="text-[11.5px] text-[var(--text-secondary)]">{m.label}</p>
+            <div
+              key={m.label}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4"
+            >
+              <p className="text-xs text-[var(--text-secondary)]">{m.label}</p>
               <p className="mt-1.5 text-2xl font-semibold tracking-tight text-[var(--text-primary)] tabular-nums">
                 {m.value}
               </p>
@@ -153,10 +169,10 @@ export function HomeView() {
         </div>
       </section>
 
-      {/* Activity & Honest phase roadmap */}
-      <section className="grid gap-6 md:grid-cols-5">
-        <div className="md:col-span-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+      {/* Activity & Platform Status */}
+      <section className="grid gap-4 md:grid-cols-5">
+        <div className="md:col-span-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Recent Activity
           </h3>
           {!overview ? (
@@ -179,17 +195,17 @@ export function HomeView() {
               <p className="text-sm font-medium text-[var(--text-primary)]">No activity yet</p>
               <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
                 Real conversations, agent runs, approvals, and background jobs will appear here as
-                subsequent phases connect.
+                you use Juno.
               </p>
             </div>
           )}
         </div>
 
-        <div className="md:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
-          <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
+        <div className="md:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Platform Status (v0.1.0)
           </h3>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 space-y-2.5">
             {platformPhases.map((entry) => (
               <li
                 key={entry.label}

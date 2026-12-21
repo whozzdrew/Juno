@@ -1,3 +1,4 @@
+import { motion } from "framer-motion";
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { AdvancedSection } from "@/features/settings/AdvancedSection";
 import { AgentsSection } from "@/features/settings/AgentsSection";
@@ -83,33 +84,40 @@ export function SettingsView() {
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col md:flex-row">
+    <div className="flex h-full flex-col md:flex-row">
       <nav
         aria-label="Settings sections"
-        className="surface-scroll shrink-0 border-b border-[var(--border-subtle)] p-3 md:w-[220px] md:border-b-0 md:border-r"
+        className="liquid-sidebar surface-scroll shrink-0 border-b border-[var(--border-subtle)] p-3 md:w-[236px] md:border-b-0 md:border-r"
       >
-        <p className="px-2.5 pb-2 text-[10px] font-medium uppercase tracking-[0.09em] text-[var(--text-muted)]">
-          All 17 Sections
+        <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-[var(--text-muted)]">
+          Preferences
         </p>
         <ul className="flex flex-row gap-1 overflow-x-auto md:flex-col md:gap-0.5">
           {SETTINGS_SECTIONS.map((sec) => {
             const active = sec.id === activeSection;
             return (
-              <li key={sec.id} className="shrink-0">
+              <li key={sec.id} className="relative shrink-0">
                 <button
                   type="button"
                   onClick={() => setActiveSection(sec.id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
+                    "relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-[12.5px] transition-colors",
                     active
-                      ? "bg-[var(--bg-elevated)] font-medium text-[var(--text-primary)]"
+                      ? "font-medium text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                   )}
                 >
-                  <span className="truncate">{sec.label}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="settings-active-pill"
+                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                      className="absolute inset-0 -z-0 rounded-xl bg-[var(--bg-elevated)] shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_var(--specular)]"
+                    />
+                  )}
+                  <span className="relative z-10 truncate">{sec.label}</span>
                   {!sec.built && (
-                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                    <span className="relative z-10 font-mono text-[10px] text-[var(--text-muted)]">
                       P{sec.phase}
                     </span>
                   )}
@@ -120,7 +128,9 @@ export function SettingsView() {
         </ul>
       </nav>
 
-      <div className="surface-scroll flex-1 p-6">{renderContent()}</div>
+      <div className="surface-scroll flex-1 p-8">
+        <div className="mx-auto max-w-2xl">{renderContent()}</div>
+      </div>
     </div>
   );
 }

@@ -98,6 +98,43 @@
   -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
 
+/* Unified Liquid Glass surface & form polish across all 16 workspaces */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+main select,
+main textarea {
+  border-radius: 12px;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+main button {
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.16s ease;
+}
+
+main button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+main .rounded-xl {
+  border-radius: 18px;
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.03),
+    inset 0 1px 0 var(--specular);
+}
+
+.dark main .rounded-xl {
+  box-shadow:
+    0 4px 16px rgba(0, 0, 0, 0.24),
+    inset 0 1px 0 var(--specular);
+}
+
 .surface-scroll {
   overflow-y: auto;
   scrollbar-width: thin;
