@@ -307,14 +307,14 @@ export function ChatView() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Chat header */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-4">
+        {/* Clean Chat header */}
+        <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-6">
           <div className="flex items-center gap-2 min-w-0">
             <select
               aria-label="Model selector"
               value={selectedModelId}
               onChange={(e) => setSelectedModelId(e.target.value)}
-              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-primary)] max-w-[240px]"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3 py-1 text-xs font-medium text-[var(--text-primary)] max-w-[240px] focus:border-[var(--border-strong)] focus:outline-none"
             >
               <option value="">Auto router</option>
               {models.map((m) => (
@@ -330,7 +330,7 @@ export function ChatView() {
                   setActiveSettingsSection("ai_providers");
                   setActiveNav("settings");
                 }}
-                className="text-[11px] text-[var(--accent-warm)] underline underline-offset-4"
+                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
               >
                 Connect a provider
               </button>
@@ -341,7 +341,7 @@ export function ChatView() {
               <button
                 type="button"
                 onClick={() => void handleExport("md")}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 <Download className="h-3 w-3" />
                 MD
@@ -349,7 +349,7 @@ export function ChatView() {
               <button
                 type="button"
                 onClick={() => void handleExport("json")}
-                className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 JSON
               </button>

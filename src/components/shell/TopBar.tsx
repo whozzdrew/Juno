@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, ChevronDown, Command, PanelRight, Search, Settings } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Bell, Check, ChevronDown, Command, PanelRight, Search, Settings } from "lucide-react";
+import { AgentPfp } from "@/components/ui/AgentPfp";
 import { ipc } from "@/lib/ipc";
 import { formatShortcutDisplay } from "@/lib/shortcuts";
 import { cn } from "@/lib/utils";
@@ -9,7 +11,7 @@ import type { AgentRecord } from "@/types/ipc";
 function presenceLabel(state: string): { text: string; working: boolean; waiting: boolean } {
   const s = state.toLowerCase();
   if (s.includes("wait") || s.includes("approval")) {
-    return { text: "Waiting approval", working: false, waiting: true };
+    return { text: "Waiting", working: false, waiting: true };
   }
   if (s !== "idle" && s !== "done" && s !== "paused" && s !== "offline") {
     return { text: "Working", working: true, waiting: false };
@@ -17,8 +19,29 @@ function presenceLabel(state: string): { text: string; working: boolean; waiting
   return { text: "Idle", working: false, waiting: false };
 }
 
+interface PillAgent {
+  id: string;
+  key: string;
+  name: string;
+  role: string;
+  presence_state: string;
+}
+
+const DEFAULT_AGENTS: PillAgent[] = [
+  { id: "juno", key: "juno", name: "Juno", role: "Assistant", presence_state: "idle" },
+  { id: "atlas", key: "atlas", name: "Atlas", role: "Planner", presence_state: "idle" },
+  { id: "nova", key: "nova", name: "Nova", role: "Research", presence_state: "idle" },
+  { id: "pixel", key: "pixel", name: "Pixel", role: "Creative", presence_state: "idle" },
+  { id: "coder", key: "coder", name: "Coder", role: "DevEnv", presence_state: "idle" },
+  { id: "sage", key: "sage", name: "Sage", role: "Memory", presence_state: "idle" },
+  { id: "sentinel", key: "sentinel", name: "Sentinel", role: "Security", presence_state: "idle" },
+  { id: "echo", key: "echo", name: "Echo", role: "Voice & Comms", presence_state: "idle" },
+];
+
 export function TopBar() {
   const overview = useAppStore((s) => s.overview);
+  const activeAgentId = useAppStore((s) => s.activeAgentId);
+  const setActiveAgentId = useAppStore((s) => s.setActiveAgentId);
   const rightPanelOpen = useAppStore((s) => s.settings.appearance.right_panel_open);
   const searchBinding = useAppStore((s) => s.settings.shortcuts.bindings["global_search"] ?? "");
   const launcherBinding = useAppStore(
@@ -32,7 +55,7 @@ export function TopBar() {
   const setNotificationsOpen = useAppStore((s) => s.setNotificationsOpen);
 
   const [menuOpen, setMenuOpen] = useState(false);
-  const [agents, setAgents] = useState<AgentRecord[]>([]);
+  const [liveAgents, setLiveAgents] = useState<AgentRecord[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const searchHint = formatShortcutDisplay(searchBinding);
@@ -49,10 +72,10 @@ export function TopBar() {
     void ipc
       .listAgents(false)
       .then((list) => {
-        if (!cancelled) setAgents(list);
+        if (!cancelled) setLiveAgents(list);
       })
       .catch(() => {
-        /* browser preview fallback */
+        /* preview fallback */
       });
 
     const onClickOutside = (e: MouseEvent) => {
@@ -60,120 +83,165 @@ export function TopBar() {
         setMenuOpen(false);
       }
     };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
     window.addEventListener("mousedown", onClickOutside);
+    window.addEventListener("keydown", onEscape);
     return () => {
       cancelled = true;
       window.removeEventListener("mousedown", onClickOutside);
+      window.removeEventListener("keydown", onEscape);
     };
   }, [menuOpen]);
 
-  const anyWorking =
-    activeJobs > 0 || agents.some((a) => presenceLabel(a.presence_state).working);
-  const anyWaiting =
-    pendingCount > 0 || agents.some((a) => presenceLabel(a.presence_state).waiting);
+  const roster: PillAgent[] =
+    liveAgents.length > 0
+      ? [
+          {
+            id: "juno",
+            key: "juno",
+            name: "Juno",
+            role: "Assistant",
+            presence_state: activeJobs > 0 ? "working" : "idle",
+          },
+          ...liveAgents.map((a) => ({
+            id: a.id,
+            key: a.slug || a.name.toLowerCase(),
+            name: a.name,
+            role: a.role,
+            presence_state: a.presence_state,
+          })),
+        ]
+      : DEFAULT_AGENTS;
 
-  const fallbackAgents = [
-    { id: "atlas", name: "Atlas", role: "Planner", presence_state: "idle" },
-    { id: "nova", name: "Nova", role: "Research", presence_state: "idle" },
-    { id: "pixel", name: "Pixel", role: "Creative", presence_state: "idle" },
-    { id: "coder", name: "Coder", role: "DevEnv", presence_state: "idle" },
-    { id: "sage", name: "Sage", role: "Memory", presence_state: "idle" },
-    { id: "sentinel", name: "Sentinel", role: "Security", presence_state: "idle" },
-    { id: "echo", name: "Echo", role: "Voice & Comms", presence_state: "idle" },
-  ];
-  const displayAgents = agents.length > 0 ? agents : fallbackAgents;
+  const workingAgent = roster.find((a) => presenceLabel(a.presence_state).working);
+  const selectedAgent =
+    roster.find((a) => a.id === activeAgentId || a.key === activeAgentId) ?? roster[0]!;
+  const pillAgent = workingAgent ?? selectedAgent;
+  const pillState = presenceLabel(pillAgent.presence_state);
 
   return (
     <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-[var(--bg-app)] px-5">
-      {/* Left spacer to keep Juno pill centered */}
-      <div className="w-24 shrink-0" />
+      <div className="w-28 shrink-0" />
 
-      {/* Centered Juno Agent Status Pill Dropdown (exact mockup!) */}
+      {/* Animated Pill Agent Switcher */}
       <div className="relative" ref={dropdownRef}>
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.02 }}
+          whileTap={{ scale: 0.97 }}
           onClick={() => setMenuOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/80 px-3.5 py-1.5 text-[13px] font-medium text-[var(--text-primary)] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-[var(--border-strong)] transition-all"
+          className="liquid-glass inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] px-2.5 py-1.5 pr-3.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
         >
-          <span
-            className={cn(
-              "h-2.5 w-2.5 rounded-full transition-colors",
-              anyWorking
-                ? "bg-[var(--success)] animate-pulse"
-                : anyWaiting
-                  ? "bg-[var(--accent-warm)]"
-                  : "bg-[var(--text-primary)]",
-            )}
-          />
-          <span>Juno</span>
-          {anyWorking && (
-            <span className="text-[11px] text-[var(--success)] font-normal">Working</span>
+          <AgentPfp agentKey={pillAgent.key} size="xs" working={pillState.working} />
+          <motion.span
+            key={pillAgent.id}
+            initial={{ opacity: 0, y: 3 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16 }}
+            className="tracking-tight"
+          >
+            {pillAgent.name}
+          </motion.span>
+          {pillState.working && (
+            <span className="rounded-full bg-[var(--success)]/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--success)]">
+              Working
+            </span>
           )}
           <ChevronDown
             className={cn(
-              "h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-150",
+              "h-3.5 w-3.5 text-[var(--text-muted)] transition-transform duration-200",
               menuOpen && "rotate-180",
             )}
           />
-        </button>
+        </motion.button>
 
-        {menuOpen && (
-          <div
-            role="menu"
-            className="liquid-glass absolute left-1/2 top-full z-50 mt-2 w-64 -translate-x-1/2 rounded-2xl border border-[var(--border-strong)] p-2 shadow-xl"
-          >
-            <div className="flex items-center justify-between px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-              <span>Agents</span>
-              <span>{anyWorking ? "Active" : "All idle"}</span>
-            </div>
-            <ul className="space-y-0.5 max-h-64 surface-scroll">
-              {displayAgents.map((agent) => {
-                const st = presenceLabel(agent.presence_state);
-                return (
-                  <li key={agent.id}>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setActiveNav("agents");
-                      }}
-                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs hover:bg-[var(--bg-hover)] transition-colors"
+        <AnimatePresence>
+          {menuOpen && (
+            <motion.div
+              role="menu"
+              initial={{ opacity: 0, y: -8, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -6, scale: 0.95 }}
+              transition={{ type: "spring", stiffness: 480, damping: 32 }}
+              className="liquid-glass absolute left-1/2 top-full z-50 mt-2.5 w-[272px] -translate-x-1/2 rounded-[26px] border border-[var(--border-strong)] p-2 shadow-[0_24px_60px_rgba(0,0,0,0.16)]"
+            >
+              <ul className="space-y-1 max-h-80 surface-scroll">
+                {roster.map((agent, idx) => {
+                  const st = presenceLabel(agent.presence_state);
+                  const isSelected = agent.id === selectedAgent.id;
+                  return (
+                    <motion.li
+                      key={agent.id}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.025, duration: 0.16 }}
                     >
-                      <span className="min-w-0">
-                        <span className="block font-medium text-[var(--text-primary)] truncate">
-                          {agent.name}
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setActiveAgentId(agent.id);
+                          setMenuOpen(false);
+                        }}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2.5 rounded-full px-2.5 py-2 text-left transition-all",
+                          isSelected
+                            ? "bg-[var(--bg-elevated)] shadow-[inset_0_1px_0_var(--specular)]"
+                            : "hover:bg-[var(--bg-hover)]",
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <AgentPfp agentKey={agent.key} size="sm" working={st.working} />
+                          <span className="min-w-0">
+                            <span className="flex items-center gap-1.5 text-[13px] font-medium text-[var(--text-primary)] truncate">
+                              {agent.name}
+                              {isSelected && (
+                                <Check className="h-3 w-3 text-[var(--text-muted)] shrink-0" />
+                              )}
+                            </span>
+                            <span className="block text-[11px] text-[var(--text-muted)] truncate">
+                              {agent.role}
+                            </span>
+                          </span>
                         </span>
-                        <span className="block text-[11px] text-[var(--text-muted)] truncate">
-                          {agent.role}
-                        </span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 shrink-0 text-[11px] text-[var(--text-secondary)]">
                         <span
                           className={cn(
-                            "h-2 w-2 rounded-full",
+                            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium shrink-0",
                             st.working
-                              ? "bg-[var(--success)] animate-pulse"
+                              ? "bg-[var(--success)]/15 text-[var(--success)]"
                               : st.waiting
-                                ? "bg-[var(--accent-warm)]"
-                                : "bg-[var(--text-muted)]/40",
+                                ? "bg-[var(--accent-warm)]/15 text-[var(--accent-warm)]"
+                                : "bg-[var(--bg-hover)] text-[var(--text-muted)]",
                           )}
-                        />
-                        {st.text}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
+                        >
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full",
+                              st.working
+                                ? "bg-[var(--success)] animate-pulse"
+                                : st.waiting
+                                  ? "bg-[var(--accent-warm)]"
+                                  : "bg-[var(--text-muted)]/50",
+                            )}
+                          />
+                          {st.text}
+                        </span>
+                      </button>
+                    </motion.li>
+                  );
+                })}
+              </ul>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
-      {/* Right minimal icon controls (Search, Settings + subtle notifications/launcher) */}
-      <div className="flex w-24 shrink-0 items-center justify-end gap-1">
+      {/* Right minimal icon controls */}
+      <div className="flex w-28 shrink-0 items-center justify-end gap-1">
         <button
           type="button"
           onClick={() => setGlobalSearchOpen(true)}

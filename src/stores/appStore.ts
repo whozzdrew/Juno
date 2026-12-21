@@ -75,6 +75,7 @@ export function applyThemeToDocument(theme: ThemeMode): void {
 
 interface AppStoreState {
   activeNav: NavId;
+  activeAgentId: string;
   activeSettingsSection: SettingsSectionId;
   commandLauncherOpen: boolean;
   globalSearchOpen: boolean;
@@ -93,6 +94,7 @@ interface AppStoreState {
   toastError: string | null;
 
   setActiveNav: (nav: NavId) => void;
+  setActiveAgentId: (agentId: string) => void;
   setActiveSettingsSection: (section: SettingsSectionId) => void;
   setCommandLauncherOpen: (open: boolean) => void;
   setGlobalSearchOpen: (open: boolean) => void;
@@ -126,6 +128,7 @@ export function resetStoreInternals(settings: AppSettings = DEFAULT_SETTINGS): v
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
   activeNav: "home",
+  activeAgentId: "juno",
   activeSettingsSection: "general",
   commandLauncherOpen: false,
   globalSearchOpen: false,
@@ -144,6 +147,7 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
   toastError: null,
 
   setActiveNav: (nav) => set({ activeNav: nav }),
+  setActiveAgentId: (agentId) => set({ activeAgentId: agentId }),
   setActiveSettingsSection: (section) => set({ activeSettingsSection: section }),
   setCommandLauncherOpen: (open) =>
     set({
@@ -260,13 +264,29 @@ export const useAppStore = create<AppStoreState>((set, get) => ({
 
   toggleSidebar: async () => {
     const current = get().settings;
-    await get().updateSettings({
+    const nextCollapsed = !current.appearance.sidebar_collapsed;
+    const nextSettings: AppSettings = {
       ...current,
       appearance: {
         ...current.appearance,
-        sidebar_collapsed: !current.appearance.sidebar_collapsed,
+        sidebar_collapsed: nextCollapsed,
       },
-    });
+    };
+    set({ settings: nextSettings });
+    try {
+      const saved = await ipc.saveSettings(nextSettings);
+      lastCommittedSettings = saved;
+      set({ settings: saved });
+    } catch {
+      // Keep local sidebar collapse working cleanly even in browser preview without Tauri.
+      lastCommittedSettings = {
+        ...lastCommittedSettings,
+        appearance: {
+          ...lastCommittedSettings.appearance,
+          sidebar_collapsed: nextCollapsed,
+        },
+      };
+    }
   },
 
   toggleRightPanel: async () => {
