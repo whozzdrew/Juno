@@ -1,324 +1,271 @@
-(() => {
-  const SCENARIOS = {
-    voice: {
-      title: "Juno · Voice Session",
-      badge: "Fn Push-to-Talk · Active",
-      prompt: "“Summarize my open tasks for today and draft a status note.”",
-      pillActive: true,
-      showCursor: false,
-      approval: false,
-      steps: [
-        ["10-band Goertzel DSP captures live mic spectrum", "CoreAudio"],
-        ["Transcribes speech & queries local SQLite tasks", "Secretary"],
-        ["Generates Daily Briefing & speaks response with barge-in", "TTS Ready"],
-      ],
-    },
-    swarm: {
-      title: "Juno · Multi-Agent DAG Swarm",
-      badge: "3 Agents · Parallel Wave",
-      prompt: "“Research local-first SQLite benchmarks and build an Excel summary.”",
-      pillActive: false,
-      showCursor: false,
-      approval: false,
-      steps: [
-        ["Nova fetches & SHA-256 hashes web sources (zero invented citations)", "Research"],
-        ["Pixel builds verified .xlsx workbook via ExcelJS", "Creative"],
-        ["Sentinel verifies audit chain & untrusted content framing", "Audit OK"],
-      ],
-    },
-    computer: {
-      title: "Juno · macOS Computer Control",
-      badge: "AI Cursor · Esc to Takeover",
-      prompt: "“Capture the active window and inspect the error dialog.”",
-      pillActive: false,
-      showCursor: true,
-      approval: false,
-      steps: [
-        ["Verifies Screen Recording & Accessibility TCC grants", "macOS Native"],
-        ["Displays click-through always-on-top AI cursor overlay", "Overlay"],
-        ["Instant panic stop & user takeover wired via RunControlRegistry", "Safe"],
-      ],
-    },
-    approval: {
-      title: "Juno · ApprovalQueue Gate",
-      badge: "Waiting User Approval",
-      prompt: "“Send the weekly update email to team@example.com.”",
-      pillActive: false,
-      showCursor: false,
-      approval: true,
-      steps: [
-        ["Echo drafts outbound message using Keychain OAuth token", "Comms"],
-        ["Paused by PermissionManager (ApprovalCategory::SendingMessages)", "Gated"],
-        ["Recorded in SHA-256 hash-chained audit_logs upon decision", "Verified"],
-      ],
-    },
-  };
-
-  const STATES = {
-    idle: {
-      badge: "Idle",
-      heading: "Ready in the menu bar",
-      desc: "10 quiet gray dots inside the #121212 stadium pill. Zero microphone capture until you hold Fn or toggle voice mode.",
-      activeWave: false,
-      scale: 1,
-      orb: "rgba(113, 113, 122, 0.16)",
-    },
-    listening: {
-      badge: "Listening · Mic Active",
-      heading: "Hearing your voice",
-      desc: "The pill widens smoothly with spring physics and morphs into 10 live vertical wave bars driven by real CoreAudio amplitude.",
-      activeWave: true,
-      scale: 1.07,
-      orb: "rgba(34, 197, 94, 0.22)",
-    },
-    thinking: {
-      badge: "Thinking · ModelRouter",
-      heading: "Selecting model & planning",
-      desc: "ModelRouter chooses the optimal provider by capability, context window, and budget, with automatic fallback.",
-      activeWave: false,
-      scale: 1.03,
-      orb: "rgba(59, 130, 246, 0.24)",
-    },
-    tool: {
-      badge: "Tool Call · MCP / Browser",
-      heading: "Running scoped tools",
-      desc: "External web pages and MCP tool results are wrapped with random-nonce frame_untrusted tags before reaching the model.",
-      activeWave: false,
-      scale: 1.04,
-      orb: "rgba(139, 92, 246, 0.24)",
-    },
-    approval: {
-      badge: "Waiting Approval",
-      heading: "Paused for your confirmation",
-      desc: "Sensitive actions (sending messages, deletes, untrusted scripts, form submits) never execute without explicit approval.",
-      activeWave: false,
-      scale: 0.98,
-      orb: "rgba(245, 158, 11, 0.24)",
-    },
-    speaking: {
-      badge: "Speaking · Barge-in Ready",
-      heading: "Responding naturally",
-      desc: "Warm feminine default voice via macOS AVSpeechSynthesizer or cloud TTS. Speak anytime to interrupt immediately.",
-      activeWave: true,
-      scale: 1.06,
-      orb: "rgba(6, 182, 212, 0.24)",
-    },
-    paused: {
-      badge: "Paused · User Takeover",
-      heading: "Control returned to you",
-      desc: "Computer control and swarms pause cleanly on demand and resume only when you say so.",
-      activeWave: false,
-      scale: 0.96,
-      orb: "rgba(244, 63, 94, 0.2)",
-    },
-    done: {
-      badge: "Done · Audit Logged",
-      heading: "Completed & verified",
-      desc: "Output is persisted in local SQLite, token usage is tracked honestly, and the hash-chained audit log is updated.",
-      activeWave: false,
-      scale: 1.02,
-      orb: "rgba(16, 185, 129, 0.24)",
-    },
-  };
-
-  // Theme toggle
-  const html = document.documentElement;
-  const themeBtn = document.getElementById("theme-toggle");
-  const savedTheme = window.localStorage.getItem("juno-site-theme");
-  if (savedTheme === "dark" || savedTheme === "light") {
-    html.setAttribute("data-theme", savedTheme);
+window.addEventListener("DOMContentLoaded", () => {
+  // 1. Initialize Lucide icons
+  if (window.lucide && typeof window.lucide.createIcons === "function") {
+    window.lucide.createIcons();
   }
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      html.setAttribute("data-theme", next);
-      window.localStorage.setItem("juno-site-theme", next);
+
+  // 2. Initialize Lenis smooth scroll
+  if (typeof window.Lenis === "function") {
+    const lenis = new window.Lenis({
+      duration: 1.05,
+      smoothWheel: true,
     });
-  }
-
-  // Live macOS clock in menubar
-  const clockEl = document.getElementById("mac-clock");
-  function updateClock() {
-    if (!clockEl) return;
-    const now = new Date();
-    clockEl.textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  }
-  updateClock();
-  window.setInterval(updateClock, 30000);
-
-  // Interactive macOS Desktop Stage
-  const jwMain = document.getElementById("jw-main");
-  const jwTitlePill = document.getElementById("jw-title-pill");
-  const jwStatusBadge = document.getElementById("jw-status-badge");
-  const heroPill = document.getElementById("hero-voice-pill");
-  const aiCursor = document.getElementById("ai-cursor-overlay");
-  const switcherBtns = document.querySelectorAll(".switcher-btn");
-  const sidebarItems = document.querySelectorAll(".jw-nav-item");
-
-  function renderScenario(key) {
-    const s = SCENARIOS[key] || SCENARIOS.voice;
-    if (jwTitlePill) jwTitlePill.textContent = s.title;
-    if (jwStatusBadge) jwStatusBadge.textContent = s.badge;
-    if (heroPill) heroPill.classList.toggle("active", s.pillActive);
-    if (aiCursor) aiCursor.classList.toggle("visible", s.showCursor);
-
-    sidebarItems.forEach((item) => {
-      item.classList.toggle("active", item.dataset.nav === key);
-    });
-
-    if (!jwMain) return;
-    const approvalHtml = s.approval
-      ? `
-        <div class="jw-approval-bar" id="jw-approval-bar">
-          <span><strong>Approval required:</strong> Send email to <code>team@example.com</code></span>
-          <div class="jw-approval-actions">
-            <button type="button" class="jw-btn jw-btn-deny" data-decision="denied">Deny</button>
-            <button type="button" class="jw-btn jw-btn-approve" data-decision="approved">Approve once</button>
-          </div>
-        </div>`
-      : "";
-
-    jwMain.innerHTML = `
-      <div class="jw-prompt-box">${s.prompt}</div>
-      <ul class="jw-step-list">
-        ${s.steps
-          .map(
-            ([text, tag]) => `
-          <li>
-            <span class="jw-step-left">
-              <span class="dot-live" aria-hidden="true"></span>
-              <span>${text}</span>
-            </span>
-            <span class="jw-step-tag">${tag}</span>
-          </li>`,
-          )
-          .join("")}
-      </ul>
-      ${approvalHtml}
-    `;
-
-    if (s.approval) {
-      jwMain.querySelectorAll("[data-decision]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const decision = btn.dataset.decision;
-          const bar = document.getElementById("jw-approval-bar");
-          if (bar) {
-            bar.innerHTML =
-              decision === "approved"
-                ? `<span><strong>Approved ✓</strong> Recorded in SHA-256 audit chain (<code>seq #42</code>).</span>`
-                : `<span><strong>Denied ✕</strong> Action blocked and logged to <code>audit_logs</code>.</span>`;
-          }
-        });
-      });
+    function raf(time) {
+      lenis.raf(time);
+      window.requestAnimationFrame(raf);
     }
+    window.requestAnimationFrame(raf);
   }
 
-  switcherBtns.forEach((btn) => {
+  // 3. Subtle GSAP hero entrance (elements stay visible even if GSAP is blocked)
+  if (window.gsap) {
+    window.gsap.from(".hero-stagger", {
+      y: 16,
+      opacity: 0,
+      duration: 0.7,
+      stagger: 0.08,
+      ease: "power3.out",
+      clearProps: "all",
+    });
+  }
+
+  // 4. Grokbot-style interactive agent threads
+  const THREADS = {
+    atlas: {
+      name: "Atlas",
+      letter: "A",
+      color: "bg-emerald-500",
+      meta: "Local SQLite · Ready",
+      pillActive: true,
+      blocks: [
+        {
+          type: "steps",
+          items: [
+            "<strong>Secretary</strong> → 4 open tasks pulled from SQLite",
+            "<strong>Calendar</strong> → 2 meetings today · next at 2:00 PM",
+            "<strong>Memory FTS5</strong> → Q4 launch notes attached",
+          ],
+        },
+        {
+          type: "assistant",
+          text: "Your morning briefing is ready. You have 4 open tasks and 2 afternoon meetings. Want me to block 90 minutes for deep work?",
+        },
+        {
+          type: "user",
+          text: "Yes, block 10:30–12:00 and run this briefing every weekday.",
+        },
+        {
+          type: "divider",
+          text: "Created workflow · Weekday Morning Briefing",
+        },
+        {
+          type: "assistant",
+          text: "Done.",
+        },
+      ],
+    },
+    nova: {
+      name: "Nova",
+      letter: "N",
+      color: "bg-amber-500",
+      meta: "Research · DB-Cited",
+      pillActive: false,
+      blocks: [
+        {
+          type: "steps",
+          items: [
+            "<strong>Browser</strong> → 6 sources fetched &amp; SHA-256 hashed",
+            "<strong>Research</strong> → 14 claims linked to real source IDs",
+            "<strong>Creative Studio</strong> → SQLite-Report.xlsx written &amp; verified",
+          ],
+        },
+        {
+          type: "assistant",
+          text: "Finished comparing WAL throughput across all 6 sources. Zero uncited claims—every row links directly to the fetched source snapshot.",
+        },
+        {
+          type: "user",
+          text: "Export the summary table as a PDF too.",
+        },
+        {
+          type: "assistant",
+          text: "Saved <code>SQLite-Summary.pdf</code> to your local artifacts folder.",
+        },
+      ],
+    },
+    coder: {
+      name: "Coder",
+      letter: "C",
+      color: "bg-blue-500",
+      meta: "DevEnv · MCP Active",
+      pillActive: false,
+      blocks: [
+        {
+          type: "steps",
+          items: [
+            "<strong>Git</strong> → branch <code>main</code> inspected · 2 modified files",
+            "<strong>MCP Server</strong> → 12 tools discovered over STDIO",
+            "<strong>Terminal</strong> → <code>cargo test --workspace</code> · 55 passed",
+          ],
+        },
+        {
+          type: "assistant",
+          text: "All 55 Rust workspace tests and 32 frontend tests passed with zero Clippy warnings.",
+        },
+        {
+          type: "user",
+          text: "Nice. Summarize the diff for the release notes.",
+        },
+      ],
+    },
+    echo: {
+      name: "Echo",
+      letter: "E",
+      color: "bg-violet-500",
+      meta: "ApprovalQueue · Gated",
+      pillActive: false,
+      blocks: [
+        {
+          type: "steps",
+          items: [
+            "<strong>Keychain</strong> → OAuth token resolved in Rust (never logged)",
+            "<strong>ApprovalQueue</strong> → paused before sending outbound email",
+          ],
+        },
+        {
+          type: "assistant",
+          text: "The weekly update draft to <strong>team@example.com</strong> is parked on your screen. Nothing goes out until you approve it.",
+        },
+        {
+          type: "approval",
+        },
+      ],
+    },
+  };
+
+  const messagesEl = document.getElementById("chat-messages");
+  const headerAvatar = document.getElementById("chat-header-avatar");
+  const headerTitle = document.getElementById("chat-header-title");
+  const headerMeta = document.getElementById("chat-header-meta");
+  const placeholderEl = document.getElementById("chat-composer-placeholder");
+  const whisperPill = document.getElementById("whisper-pill");
+  const pillToggleBtn = document.getElementById("pill-toggle-btn");
+  const threadBtns = document.querySelectorAll(".thread-btn");
+
+  function renderThread(key) {
+    const t = THREADS[key] || THREADS.atlas;
+    if (headerAvatar) {
+      headerAvatar.className = `flex h-7 w-7 items-center justify-center rounded-full ${t.color} text-xs font-semibold text-white`;
+      headerAvatar.textContent = t.letter;
+    }
+    if (headerTitle) headerTitle.textContent = t.name;
+    if (headerMeta) headerMeta.textContent = t.meta;
+    if (placeholderEl) placeholderEl.textContent = `Message ${t.name}…`;
+    if (whisperPill) whisperPill.classList.toggle("active", t.pillActive);
+
+    if (!messagesEl) return;
+    messagesEl.innerHTML = t.blocks
+      .map((b) => {
+        if (b.type === "steps") {
+          return `
+            <div class="max-w-lg rounded-2xl bg-[#f3f3f5] px-4 py-3 text-[13px] text-zinc-700 space-y-1.5">
+              ${b.items.map((line) => `<div class="flex items-start gap-2"><span class="text-emerald-600 font-semibold">✓</span><span>${line}</span></div>`).join("")}
+            </div>`;
+        }
+        if (b.type === "assistant") {
+          return `
+            <div class="max-w-lg rounded-[20px] bg-[#f3f3f5] px-4 py-3 text-[14px] leading-relaxed text-[#111113]">
+              ${b.text}
+            </div>`;
+        }
+        if (b.type === "user") {
+          return `
+            <div class="ml-auto w-fit max-w-md rounded-[22px] bg-[#111113] px-4 py-2.5 text-[14px] text-white shadow-sm">
+              ${b.text}
+            </div>`;
+        }
+        if (b.type === "divider") {
+          return `<p class="py-1 text-center text-[12px] font-medium text-zinc-400">${b.text}</p>`;
+        }
+        if (b.type === "approval") {
+          return `
+            <div id="preview-approval" class="max-w-lg flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/60 bg-amber-50/80 px-4 py-3 text-[13px] text-amber-950">
+              <span><strong>Approval required:</strong> Send email to team@example.com</span>
+              <div class="flex gap-2">
+                <button type="button" data-action="deny" class="rounded-full border border-black/10 bg-white px-3 py-1 text-[12px] font-medium text-zinc-700 hover:bg-zinc-50">Deny</button>
+                <button type="button" data-action="approve" class="rounded-full bg-[#111113] px-3 py-1 text-[12px] font-medium text-white hover:bg-zinc-800">Approve once</button>
+              </div>
+            </div>`;
+        }
+        return "";
+      })
+      .join("");
+
+    messagesEl.querySelectorAll("[data-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const box = document.getElementById("preview-approval");
+        if (!box) return;
+        const ok = btn.dataset.action === "approve";
+        box.className = ok
+          ? "max-w-lg rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-900"
+          : "max-w-lg rounded-2xl border border-zinc-200 bg-zinc-100 px-4 py-3 text-[13px] text-zinc-700";
+        box.innerHTML = ok
+          ? "<strong>Approved ✓</strong> Sent and recorded in SHA-256 audit log."
+          : "<strong>Denied ✕</strong> Draft kept local and logged to audit trail.";
+      });
+    });
+  }
+
+  threadBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
-      switcherBtns.forEach((b) => {
+      threadBtns.forEach((b) => {
         b.classList.remove("active");
         b.setAttribute("aria-selected", "false");
       });
       btn.classList.add("active");
       btn.setAttribute("aria-selected", "true");
-      renderScenario(btn.dataset.scenario);
+      renderThread(btn.dataset.thread);
     });
   });
 
-  if (heroPill) {
-    heroPill.addEventListener("click", () => {
-      heroPill.classList.toggle("active");
-    });
-  }
+  const toggleWave = () => whisperPill?.classList.toggle("active");
+  whisperPill?.addEventListener("click", toggleWave);
+  pillToggleBtn?.addEventListener("click", toggleWave);
 
-  // States showcase
-  const stateChips = document.querySelectorAll(".state-chip");
-  const stateBadge = document.getElementById("state-badge");
-  const stateHeading = document.getElementById("state-heading");
-  const stateDesc = document.getElementById("state-desc");
-  const statePill = document.getElementById("state-voice-pill");
-  const stateOrb = document.getElementById("state-orb");
-  const stateMascotLight = document.getElementById("state-mascot-light");
-  const stateMascotDark = document.getElementById("state-mascot-dark");
-
-  function renderState(key) {
-    const st = STATES[key] || STATES.idle;
-    if (stateBadge) stateBadge.textContent = st.badge;
-    if (stateHeading) stateHeading.textContent = st.heading;
-    if (stateDesc) stateDesc.textContent = st.desc;
-    if (statePill) statePill.classList.toggle("active", st.activeWave);
-    if (stateOrb) {
-      stateOrb.style.background = `radial-gradient(circle, ${st.orb}, transparent 70%)`;
-    }
-    if (stateMascotLight) stateMascotLight.style.transform = `scale(${st.scale})`;
-    if (stateMascotDark) stateMascotDark.style.transform = `scale(${st.scale})`;
-  }
-
-  stateChips.forEach((chip) => {
-    chip.addEventListener("click", () => {
-      stateChips.forEach((c) => c.classList.remove("active"));
-      chip.classList.add("active");
-      renderState(chip.dataset.state);
-    });
-  });
-
-  // Copy buttons
-  document.querySelectorAll(".copy-btn").forEach((btn) => {
+  // Copy button
+  document.querySelectorAll(".copy-trigger").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      const text = btn.dataset.copy || "";
       try {
-        await navigator.clipboard.writeText(text);
-        const orig = btn.textContent;
+        await navigator.clipboard.writeText(btn.dataset.copy || "");
+        const prev = btn.textContent;
         btn.textContent = "Copied ✓";
         window.setTimeout(() => {
-          btn.textContent = orig;
-        }, 1600);
+          btn.textContent = prev;
+        }, 1500);
       } catch {
-        btn.textContent = "Copy failed";
+        btn.textContent = "Failed";
       }
     });
   });
 
-  // Scroll-reveal observer
-  const reveals = document.querySelectorAll(".reveal");
-  if ("IntersectionObserver" in window) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("in-view");
-            observer.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.12 },
-    );
-    reveals.forEach((el) => observer.observe(el));
-  } else {
-    reveals.forEach((el) => el.classList.add("in-view"));
-  }
-
-  // Smooth voice pill wave animation
-  function animatePills(ts) {
+  // Smooth deterministic WhisperFlow voice pill wave animation
+  function animateWhisperPill(ts) {
     const t = ts * 0.0055;
-    document.querySelectorAll(".voice-pill").forEach((pill) => {
-      const bars = pill.querySelectorAll(".vp-bar");
-      const active = pill.classList.contains("active");
-      bars.forEach((bar, i) => {
+    if (whisperPill) {
+      const active = whisperPill.classList.contains("active");
+      whisperPill.querySelectorAll(".wp-bar").forEach((bar, i) => {
         if (!active) {
           bar.style.height = "4.5px";
         } else {
           const centerWeight = 1 - Math.abs(i - 4.5) / 5.5;
           const wave = 0.5 + 0.5 * Math.sin(t + i * 0.72) * Math.cos(t * 0.63 - i * 0.35);
-          const px = Math.round(7 + wave * 18 * (0.45 + centerWeight * 0.75));
-          bar.style.height = `${px}px`;
+          bar.style.height = `${Math.round(7 + wave * 18 * (0.45 + centerWeight * 0.75))}px`;
         }
       });
-    });
-    window.requestAnimationFrame(animatePills);
+    }
+    window.requestAnimationFrame(animateWhisperPill);
   }
 
-  renderScenario("voice");
-  renderState("idle");
-  window.requestAnimationFrame(animatePills);
-})();
+  renderThread("atlas");
+  window.requestAnimationFrame(animateWhisperPill);
+});
