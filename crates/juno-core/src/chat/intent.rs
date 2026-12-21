@@ -104,9 +104,9 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/voice".to_owned(),
-            description: "Open Voice & WhisperFlow pill (Phase 3)".to_owned(),
+            description: "Open Voice & WhisperFlow pill settings".to_owned(),
             phase: 3,
-            active_now: false,
+            active_now: true,
             target_nav: Some("settings:voice".to_owned()),
         },
         SlashCommandMeta {

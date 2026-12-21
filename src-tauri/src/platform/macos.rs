@@ -194,22 +194,22 @@ impl PlatformBridge for MacosPlatformBridge {
                     label: "Fn Push-to-Talk & Input Monitoring".to_owned(),
                     supported_on_os: true,
                     implemented_in_phase: 3,
-                    implemented_now: false,
+                    implemented_now: true,
                     status: if input_monitoring {
                         TccStatus::Granted
                     } else {
                         TccStatus::Denied
                     },
-                    note: "Preflighted via CGPreflightListenEventAccess (boolean API cannot distinguish Not Determined from Denied). Global CGEventTap Fn listener lands in Phase 3.".to_owned(),
+                    note: "Preflighted via CGPreflightListenEventAccess. Supports macOS Fn push-to-talk + configurable global fallback shortcut.".to_owned(),
                 },
                 CapabilityDescriptor {
                     key: "microphone".to_owned(),
                     label: "Microphone Capture".to_owned(),
                     supported_on_os: true,
                     implemented_in_phase: 3,
-                    implemented_now: false,
+                    implemented_now: true,
                     status: TccStatus::RequiresNativeCheck,
-                    note: "Audio capture and AVAudioEngine/CoreAudio permission checks land in Phase 3.".to_owned(),
+                    note: "CoreAudio capture via cpal with real 10-band Goertzel PCM analysis for the floating Voice Pill.".to_owned(),
                 },
                 CapabilityDescriptor {
                     key: "accessibility".to_owned(),

@@ -8,6 +8,7 @@ import type {
   ApprovalDecision,
   ApprovalRequest,
   AttachmentRecord,
+  AudioDeviceInfo,
   AuditEntry,
   AuditVerification,
   BackgroundJob,
@@ -48,6 +49,10 @@ import type {
   UpdateMemoryInput,
   UpdateProjectInput,
   UpdateProviderInput,
+  VoiceDescriptor,
+  VoiceLevelFrame,
+  VoiceSessionRecord,
+  VoiceSettings,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -294,6 +299,40 @@ export const ipc = {
     call<string>("export_conversation_markdown", { conversationId }),
   exportConversationJson: (conversationId: string) =>
     call<string>("export_conversation_json", { conversationId }),
+
+  // ── Phase 3: Voice & WhisperFlow Pill ─────────────────────────────────────
+  getVoiceSettings: () => call<VoiceSettings>("get_voice_settings"),
+  saveVoiceSettings: (settings: VoiceSettings) =>
+    call<VoiceSettings>("save_voice_settings", { settings }),
+  listAudioDevices: () => call<AudioDeviceInfo[]>("list_audio_devices"),
+  listTtsVoices: () => call<VoiceDescriptor[]>("list_tts_voices"),
+  showVoicePill: () => call<void>("show_voice_pill"),
+  hideVoicePill: () => call<void>("hide_voice_pill"),
+  requestMacosVoicePermissions: () => call<boolean>("request_macos_voice_permissions"),
+  listVoiceSessions: (limit = 50) => call<VoiceSessionRecord[]>("list_voice_sessions", { limit }),
+  cancelVoiceSession: () => call<void>("cancel_voice_session"),
+  captureAndTranscribeVoice: (
+    mode: "ptt_hold" | "ptt_toggle" | "continuous",
+    conversationId?: string | null,
+    maxSeconds?: number,
+  ) =>
+    call<VoiceSessionRecord>("capture_and_transcribe_voice", {
+      mode,
+      conversationId: conversationId ?? null,
+      maxSeconds: maxSeconds ?? null,
+    }),
+  speakTtsText: (text: string, voiceIdOverride?: string | null) =>
+    call<void>("speak_tts_text", { text, voiceIdOverride: voiceIdOverride ?? null }),
+  previewTtsVoice: (voiceId?: string | null) =>
+    call<void>("preview_tts_voice", { voiceId: voiceId ?? null }),
+  subscribeVoiceLevels: async (
+    handler: (frame: VoiceLevelFrame) => void,
+  ): Promise<UnlistenFn> => {
+    if (!isTauriRuntime()) {
+      return () => undefined;
+    }
+    return listen<VoiceLevelFrame>("juno://voice-level", (ev) => handler(ev.payload));
+  },
 
   subscribeDomainEvents: async (
     handler: (event: DomainEventEnvelope) => void,

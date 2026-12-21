@@ -659,3 +659,81 @@ export interface SendMessageInput {
   execution_mode_override?: string | null;
   voice_session_id?: string | null;
 }
+
+// ── Phase 3: Voice & WhisperFlow Pill ───────────────────────────────────────
+
+export type VoicePillState =
+  | "idle"
+  | "listening"
+  | "speaking"
+  | "processing"
+  | "responding"
+  | "completed"
+  | "error";
+
+export type PttMode = "hold" | "toggle";
+export type SttEngineKind = "cloud_openai" | "local_whisper" | "apple_speech";
+export type TtsEngineKind = "macos_system" | "cloud_openai" | "custom_http";
+
+export interface VoiceSettings {
+  ptt_enabled: boolean;
+  use_fn_key: boolean;
+  fallback_shortcut: string;
+  ptt_mode: PttMode;
+  activation_sound: boolean;
+  stt_engine: SttEngineKind;
+  stt_language: string;
+  stt_base_url: string | null;
+  stt_model: string;
+  tts_engine: TtsEngineKind;
+  tts_voice_id: string | null;
+  tts_base_url: string | null;
+  tts_speed: number;
+  tts_volume: number;
+  auto_spoken_responses: boolean;
+  continuous_mode_enabled: boolean;
+  vad_threshold: number;
+  input_device_id: string | null;
+  output_device_id: string | null;
+}
+
+export interface VoiceLevelFrame {
+  state: VoicePillState;
+  source: "mic" | "tts" | "none";
+  rms: number;
+  peak: number;
+  bands: number[];
+  partial_transcript: string | null;
+  error_message: string | null;
+}
+
+export interface AudioDeviceInfo {
+  id: string;
+  name: string;
+  is_input: boolean;
+  is_default: boolean;
+}
+
+export interface VoiceDescriptor {
+  voice_id: string;
+  display_name: string;
+  language: string;
+  gender_hint: string;
+  quality: string;
+  engine: TtsEngineKind;
+}
+
+export interface VoiceSessionRecord {
+  id: string;
+  conversation_id: string | null;
+  mode: string;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number | null;
+  stt_provider: string | null;
+  tts_provider: string | null;
+  voice_id: string | null;
+  transcript: string | null;
+  status: string;
+  error_message: string | null;
+}

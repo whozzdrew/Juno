@@ -1,17 +1,24 @@
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+pub mod macos_voice;
 #[cfg(not(target_os = "macos"))]
 pub mod stub;
+#[cfg(not(target_os = "macos"))]
+pub mod stub_voice;
+pub mod voice;
 
 use juno_core::credentials::SecretStore;
 use juno_core::platform::PlatformBridge;
 use std::sync::Arc;
+use voice::VoiceHardware;
 
 pub struct PlatformBundle {
     pub bridge: Arc<dyn PlatformBridge>,
     pub secrets: Arc<dyn SecretStore>,
     /// Dedicated namespace for internal cryptographic material (never exposed over IPC).
     pub crypto_secrets: Arc<dyn SecretStore>,
+    pub voice_hw: Arc<dyn VoiceHardware>,
 }
 
 pub fn create_platform_bundle() -> PlatformBundle {
@@ -21,6 +28,7 @@ pub fn create_platform_bundle() -> PlatformBundle {
             bridge: Arc::new(macos::MacosPlatformBridge::new()),
             secrets: Arc::new(macos::MacosKeychainStore::new("app.juno.desktop")),
             crypto_secrets: Arc::new(macos::MacosKeychainStore::new("app.juno.desktop.crypto")),
+            voice_hw: Arc::new(macos_voice::MacosVoiceHardware::new()),
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -30,6 +38,7 @@ pub fn create_platform_bundle() -> PlatformBundle {
             bridge: Arc::new(stub::StubPlatformBridge::new()),
             secrets: Arc::new(juno_core::credentials::UnavailableSecretStore::new(reason)),
             crypto_secrets: Arc::new(juno_core::credentials::UnavailableSecretStore::new(reason)),
+            voice_hw: Arc::new(stub_voice::StubVoiceHardware::new()),
         }
     }
 }

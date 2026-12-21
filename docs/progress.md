@@ -41,3 +41,20 @@
 - Scanned PDF OCR is not built; lightweight PDF extraction handles uncompressed text segments only.
 - Live cloud provider calls require user API keys; Ollama requires a running local daemon.
 
+
+## M3 — Voice & WhisperFlow Pill (2026-12-20)
+
+**What works:**
+- Forward-only checksummed migration `0004_p3_voice.sql` (`voice_sessions`, `voice_profiles`).
+- Pure-Rust DSP & Voice Engine (`crates/juno-core/src/voice/`): real 10-band Goertzel speech spectrum analyzer (`analyze_pcm_frame` emits exact zeros on silence — never random animation), `EnergyVad` speech start/end detector, 16-bit PCM WAV encoder, OpenAI-compatible `/audio/transcriptions` and `/audio/speech` HTTP clients, `select_default_feminine_voice()` preferring warm natural feminine voices (`Ava (Premium)` / `Zoe (Premium)` / `Samantha`), explicit-activation-only state machine with barge-in cancellation, and SQLite session persistence.
+- macOS native CoreAudio capture & playback (`src-tauri/src/platform/macos_voice.rs` via `cpal 0.18`, behind `#[cfg(target_os = "macos")]` with honest Linux `stub_voice.rs`): enumerates real input/output devices, captures live mic PCM emitting real-time `juno://voice-level` frames, synthesizes macOS `say` voices to WAV and plays through CoreAudio emitting real playback amplitude bands, and requests macOS Input Monitoring via `CGRequestListenEventAccess`.
+- Dedicated transparent, always-on-top, draggable `voice-pill` window (`src-tauri/tauri.conf.json` + `capabilities/voice-pill.json`) matching `docs/assets/voice-pill-reference.png`: `#121212` stadium pill, warm `#ebe6dc` rim, 10 idle dots that spring-widen into 10 audio-reactive vertical bars, processing pulse, error state, and Escape cancellation.
+- Live Voice settings (`src/features/settings/VoiceSection.tsx`) persisting all 14 §24 voice settings with voice preview, device pickers, pill toggle, and macOS permission prompt; Chat dictation & speak-aloud buttons (`ChatView.tsx`); `/voice` slash command active.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`22/22` incl. `src/test/m3.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m3_voice_tests.rs`): DSP silence-zero & 950 Hz sine-band accuracy, `EnergyVad` state transitions, 16-bit WAV header validation, feminine default voice preference, `VoiceEngine` explicit-trigger invariant, barge-in, settings validation/persistence, and local mock HTTP STT/TTS server round-trip.
+
+**Remaining limitations:**
+- Local `whisper-rs` offline STT is gated behind the off-by-default `local-whisper` Cargo feature (requires CMake/C++ toolchain & local model file); cloud OpenAI-compatible STT is active out of the box when a provider is configured.
+- Physical `Fn` key `CGEventTap` interception and live microphone/speaker playback require verification on a physical Mac with Input Monitoring and Microphone TCC permissions granted.

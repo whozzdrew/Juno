@@ -9,8 +9,9 @@ use juno_core::security::SecretRedactor;
 use juno_core::settings::LogLevel;
 use juno_core::{CoreConfig, JunoCore};
 use state::AppState;
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use tauri::{Manager, RunEvent, WindowEvent};
+use tokio_util::sync::CancellationToken;
 
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -23,6 +24,7 @@ pub fn run() {
             None,
         ))
         .plugin(tauri_plugin_os::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
             let app_data_dir = app
                 .path()
@@ -81,6 +83,8 @@ pub fn run() {
                 core,
                 crypto_secrets: platform.crypto_secrets,
                 platform: platform.bridge,
+                voice_hw: platform.voice_hw,
+                tts_cancel: Arc::new(RwLock::new(CancellationToken::new())),
                 logging: log_controller,
             });
 
@@ -180,6 +184,18 @@ pub fn run() {
             commands::chat::delete_saved_response,
             commands::chat::export_conversation_markdown,
             commands::chat::export_conversation_json,
+            commands::voice::get_voice_settings,
+            commands::voice::save_voice_settings,
+            commands::voice::list_audio_devices,
+            commands::voice::list_tts_voices,
+            commands::voice::show_voice_pill,
+            commands::voice::hide_voice_pill,
+            commands::voice::request_macos_voice_permissions,
+            commands::voice::list_voice_sessions,
+            commands::voice::cancel_voice_session,
+            commands::voice::capture_and_transcribe_voice,
+            commands::voice::speak_tts_text,
+            commands::voice::preview_tts_voice,
         ]);
 
     let app = builder

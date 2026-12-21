@@ -18,6 +18,7 @@ pub mod run_control;
 pub mod search;
 pub mod security;
 pub mod settings;
+pub mod voice;
 
 use crate::analytics::AnalyticsService;
 use crate::chat::ChatService;
@@ -38,6 +39,7 @@ use crate::run_control::RunControlRegistry;
 use crate::search::SearchService;
 use crate::security::SecretRedactor;
 use crate::settings::SettingsService;
+use crate::voice::VoiceEngine;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -94,6 +96,7 @@ pub struct JunoCore {
     pub projects: ProjectService,
     pub memory: MemoryService,
     pub chat: ChatService,
+    pub voice: VoiceEngine,
     pub recovery: RecoveryReport,
 }
 
@@ -147,6 +150,7 @@ impl JunoCore {
             controls.clone(),
             events.clone(),
         );
+        let voice = VoiceEngine::new(db.clone(), events.clone());
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -170,6 +174,7 @@ impl JunoCore {
             projects,
             memory,
             chat,
+            voice,
             recovery,
         })
     }

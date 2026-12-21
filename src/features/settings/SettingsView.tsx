@@ -12,6 +12,7 @@ import { PrivacySection } from "@/features/settings/PrivacySection";
 import { ProvidersSection } from "@/features/settings/ProvidersSection";
 import { SecuritySection } from "@/features/settings/SecuritySection";
 import { StorageSection } from "@/features/settings/StorageSection";
+import { VoiceSection } from "@/features/settings/VoiceSection";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/stores/appStore";
 import { SETTINGS_SECTIONS } from "@/types/nav";
@@ -46,6 +47,8 @@ export function SettingsView() {
         return <ProvidersSection />;
       case "models":
         return <ModelsSection />;
+      case "voice":
+        return <VoiceSection />;
       case "memory":
         return <MemorySettingsSection />;
       case "notifications":

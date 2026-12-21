@@ -20,6 +20,20 @@
         "minHeight": 620,
         "resizable": true,
         "center": true
+      },
+      {
+        "label": "voice-pill",
+        "title": "Juno Voice",
+        "url": "index.html?window=voice-pill",
+        "width": 260,
+        "height": 68,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false
       }
     ],
     "security": {

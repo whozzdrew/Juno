@@ -324,13 +324,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "voice",
     label: "Voice",
     phase: 3,
-    built: false,
+    built: true,
     summary: "Push-to-talk (hold Fn), WhisperFlow floating pill, STT engines, feminine default voice, and audio device selection.",
-    plannedCapabilities: [
-      "All 14 §24 voice fields including hold/toggle mode, fallback hotkey, and Globe key conflict guide",
-      "Feminine TTS voice selection, previews, speed, volume, and auto-speech toggle",
-      "Real CoreAudio input/output device pickers and macOS microphone TCC management",
-    ],
   },
   {
     id: "mcp",

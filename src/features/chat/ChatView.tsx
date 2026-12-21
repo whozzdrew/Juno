@@ -4,10 +4,12 @@ import {
   Copy,
   Download,
   GitFork,
+  Mic,
   Paperclip,
   RefreshCw,
   Send,
   Square,
+  Volume2,
 } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { JunoMark } from "@/components/ui/JunoMark";
@@ -429,6 +431,18 @@ export function ChatView() {
                           <>
                             <button
                               type="button"
+                              aria-label="Speak response aloud"
+                              onClick={() =>
+                                void ipc
+                                  .speakTtsText(m.content)
+                                  .catch((err) => setStatus(toAppError(err).message))
+                              }
+                              className="rounded p-0.5 hover:text-[var(--text-primary)]"
+                            >
+                              <Volume2 className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
                               aria-label="Save response"
                               onClick={() =>
                                 void ipc
@@ -528,6 +542,26 @@ export function ChatView() {
                 className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 <Paperclip className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Voice dictation"
+                title="Dictate with microphone"
+                onClick={() =>
+                  void ipc
+                    .captureAndTranscribeVoice("ptt_toggle", activeId, 30)
+                    .then((session) => {
+                      if (session.transcript) {
+                        setDraft((prev) =>
+                          prev ? `${prev} ${session.transcript}` : (session.transcript ?? ""),
+                        );
+                      }
+                    })
+                    .catch((err) => setStatus(toAppError(err).message))
+                }
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+              >
+                <Mic className="h-4 w-4" />
               </button>
               <textarea
                 rows={1}

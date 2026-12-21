@@ -57,7 +57,6 @@ export function HomeView() {
   ];
 
   const roadmapStrip = [
-    { phase: 3, label: "Voice & WhisperFlow Pill" },
     { phase: 4, label: "Agents & Agent Studio" },
     { phase: 5, label: "Swarms & Chains" },
     { phase: 6, label: "Computer Control & AI Cursor" },

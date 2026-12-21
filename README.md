@@ -2,8 +2,8 @@
 
 Juno is a local-first AI desktop assistant targeting **macOS** (`arm64`, macOS 14.0+), built with **Tauri 2**, **React 19 + strict TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Rust**, and bundled **SQLite + FTS5**.
 
-> **Current status: Phase 2 (AI Chat, Providers, Projects & Memory) complete.**
-> Unbuilt sections (Phases 3–9) appear in navigation with honest `Available in Phase N` views and **no fake controls, mock chats, or simulated metrics**.
+> **Current status: Phase 3 (Voice & WhisperFlow Pill) complete.**
+> Unbuilt sections (Phases 4–9) appear in navigation with honest `Available in Phase N` views and **no fake controls, mock chats, or simulated metrics**.
 
 ---
 
@@ -86,9 +86,9 @@ Juno is **macOS-only** and runs with Hardened Runtime enabled (no App Sandbox, w
 | Keychain | `Security.framework` generic passwords (`app.juno.desktop` for user keys; `app.juno.desktop.crypto` for internal DEK) | API keys, tokens, column DEK | Active on macOS (atomic `SecItemUpdate`) |
 | Launch at Login | `~/Library/LaunchAgents` plist (`tauri_plugin_autostart::MacosLauncher::LaunchAgent`) | Optional startup launch | Active on macOS (plist, not `SMAppService`) |
 | Notifications | `tauri-plugin-notification 2.8.1` (`NSUserNotificationCenter`) | Native desktop alerts & quiet hours | Active on macOS (OS controls delivery/sound) |
-| Microphone | `NSMicrophoneUsageDescription` + `com.apple.security.device.audio-input` | Voice push-to-talk & continuous mode | Planned (Phase 3) |
-| Speech Recognition | `NSSpeechRecognitionUsageDescription` | Optional Apple `SFSpeechRecognizer` STT | Planned (Phase 3) |
-| Input Monitoring | `CGPreflightListenEventAccess` (bool; cannot separate Not Determined vs Denied) | Global `Fn` key push-to-talk (`CGEventTap`) | Preflight only (Phase 3) |
+| Microphone | `NSMicrophoneUsageDescription` + `com.apple.security.device.audio-input` | Voice push-to-talk & continuous mode | Active on macOS (`cpal` CoreAudio) |
+| Speech Recognition | `NSSpeechRecognitionUsageDescription` | Optional Apple `SFSpeechRecognizer` STT | Cloud STT active; local `whisper-rs` behind `local-whisper` flag |
+| Input Monitoring | `CGPreflightListenEventAccess` (bool; cannot separate Not Determined vs Denied) | Global `Fn` key push-to-talk (`CGEventTap`) | Active on macOS (`CGRequestListenEventAccess`) |
 | Accessibility | `AXIsProcessTrusted` (bool; cannot separate Not Determined vs Denied) | UI element inspection & input synthesis | Preflight only (Phase 6) |
 | Screen Recording | `NSScreenCaptureUsageDescription` + `CGPreflightScreenCaptureAccess` (bool) | `ScreenCaptureKit` captures | Preflight only (Phase 6) |
 | Apple Events | `NSAppleEventsUsageDescription` + `com.apple.security.automation.apple-events` | Explicit app automation | Entitlement ready (Phase 6) |
