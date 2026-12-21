@@ -90,6 +90,27 @@ pub(crate) fn build_diagnostics_export(
     Ok(core.redactor.redact(&raw))
 }
 
+/// Produces a sanitized full user data export JSON containing zero secrets.
+#[tauri::command]
+pub async fn export_all_user_data(state: State<'_, AppState>) -> Result<String, AppError> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.export_all_user_data_json())
+        .await
+        .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
+}
+
+/// Wipes user-authored SQLite tables and managed files after verifying the exact confirmation phrase.
+#[tauri::command]
+pub async fn wipe_all_user_data(
+    state: State<'_, AppState>,
+    confirmation: String,
+) -> Result<u64, AppError> {
+    let core = state.core.clone();
+    tauri::async_runtime::spawn_blocking(move || core.wipe_all_user_data(&confirmation))
+        .await
+        .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
+}
+
 /// Produces a sanitized diagnostics snapshot containing zero secrets.
 #[tauri::command]
 pub async fn export_diagnostics_json(state: State<'_, AppState>) -> Result<String, AppError> {

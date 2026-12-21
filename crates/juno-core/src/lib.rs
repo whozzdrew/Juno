@@ -11,6 +11,7 @@ pub mod error;
 pub mod events;
 pub mod files;
 pub mod jobs;
+pub mod local_api;
 pub mod memory;
 pub mod notifications;
 pub mod permissions;
@@ -316,6 +317,137 @@ impl JunoCore {
             keychain_available: self.secrets.is_available(),
             keychain_backend: self.secrets.backend_name().to_owned(),
         })
+    }
+
+    /// Exports a sanitized JSON snapshot of all user-authored workspace data (settings,
+    /// projects, agents, memory items, tasks, notes, workflows, audit verification) with
+    /// zero Keychain secrets and full redactor scrubbing.
+    pub fn export_all_user_data_json(&self) -> AppResult<String> {
+        let settings = self.settings.load()?;
+        let projects = self.projects.list(true)?;
+        let agents = self.agents.list(false)?;
+        let memories = self.memory.list(None, None, None, 10_000)?;
+        let tasks = self.productivity.list_tasks()?;
+        let notes = self.productivity.list_notes()?;
+        let workflows = self.productivity.list_workflows()?;
+        let audit_integrity = self.audit.verify_chain()?;
+
+        let payload = serde_json::json!({
+            "schema": "juno.user_data_export.v1",
+            "exported_at": chrono::Utc::now().to_rfc3339(),
+            "contains_secrets": false,
+            "app_version": env!("CARGO_PKG_VERSION"),
+            "settings": settings,
+            "projects": projects,
+            "agents": agents,
+            "memory_items": memories,
+            "tasks": tasks,
+            "notes": notes,
+            "workflows": workflows,
+            "audit_integrity": audit_integrity,
+        });
+        let raw = serde_json::to_string_pretty(&payload)?;
+        Ok(self.redactor.redact(&raw))
+    }
+
+    /// Irreversibly clears user-authored SQLite tables and managed artifact/attachment/capture
+    /// files. Requires the exact confirmation phrase `"WIPE JUNO DATA"`.
+    pub fn wipe_all_user_data(&self, confirmation: &str) -> AppResult<u64> {
+        if confirmation.trim() != "WIPE JUNO DATA" {
+            return Err(crate::error::AppError::validation(
+                "Confirmation phrase must exactly match 'WIPE JUNO DATA'",
+            ));
+        }
+
+        let mut deleted_rows: u64 = 0;
+        {
+            let mut conn = self.db.lock()?;
+            let tx = conn.transaction()?;
+            let tables = [
+                "workflow_runs",
+                "workflows",
+                "creative_artifacts",
+                "research_claims",
+                "research_sources",
+                "research_sessions",
+                "comm_messages",
+                "comm_accounts",
+                "contacts",
+                "notes",
+                "calendar_events",
+                "tasks",
+                "dev_execution_traces",
+                "integrations",
+                "skills",
+                "mcp_tools",
+                "mcp_servers",
+                "browser_downloads",
+                "browser_history",
+                "browser_bookmarks",
+                "browser_tabs",
+                "computer_actions",
+                "computer_sessions",
+                "chain_runs",
+                "chains",
+                "swarm_messages",
+                "swarm_tasks",
+                "swarms",
+                "agent_runs",
+                "agent_versions",
+                "voice_sessions",
+                "saved_responses",
+                "attachments",
+                "messages",
+                "conversations",
+                "conversation_folders",
+                "memory_items",
+                "projects",
+                "notifications",
+                "usage_events",
+            ];
+            for table in tables {
+                let n = tx.execute(&format!("DELETE FROM {table}"), [])?;
+                deleted_rows = deleted_rows.saturating_add(n as u64);
+            }
+            // Remove user-created agents while keeping seeded built-in templates intact.
+            let n = tx.execute("DELETE FROM agents WHERE is_template_origin = 0", [])?;
+            deleted_rows = deleted_rows.saturating_add(n as u64);
+            tx.commit()?;
+        }
+
+        for subdir in ["attachments", "artifacts", "captures", "downloads", "temp"] {
+            let dir = self.files.subdir(subdir);
+            if dir.exists()
+                && let Ok(entries) = std::fs::read_dir(&dir)
+            {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        let _ = std::fs::remove_dir_all(&path);
+                    } else {
+                        let _ = std::fs::remove_file(&path);
+                    }
+                }
+            }
+        }
+
+        let _ = self.audit.append(crate::permissions::AuditEntryInput {
+            actor_type: "user".to_owned(),
+            actor_id: None,
+            run_id: None,
+            domain: "storage".to_owned(),
+            action: "wipe_all_user_data".to_owned(),
+            resource: "local_workspace".to_owned(),
+            decision: "allow".to_owned(),
+            approval_id: None,
+            rule_id: None,
+            tainted: false,
+            summary: format!("Cleared {deleted_rows} rows across user tables"),
+            outcome: "completed".to_owned(),
+            error_code: None,
+        });
+
+        Ok(deleted_rows)
     }
 
     pub fn shutdown(&self) -> AppResult<()> {

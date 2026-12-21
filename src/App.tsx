@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { MotionConfig, motion } from "framer-motion";
 import { X } from "lucide-react";
 import { CommandLauncher } from "@/components/shell/CommandLauncher";
@@ -13,12 +13,8 @@ import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AgentsView } from "@/features/agents/AgentsView";
 import { AnalyticsView } from "@/features/analytics/AnalyticsView";
 import { BrowserView } from "@/features/browser/BrowserView";
-import { ChainsView } from "@/features/chains/ChainsView";
-import { ChatView } from "@/features/chat/ChatView";
 import { CommunicationsView } from "@/features/communications/CommunicationsView";
 import { ComputerView } from "@/features/computer/ComputerView";
-import { CreativeView } from "@/features/creative/CreativeView";
-import { EcosystemView } from "@/features/ecosystem/EcosystemView";
 import { HomeView } from "@/features/home/HomeView";
 import { MemoryView } from "@/features/memory/MemoryView";
 import { ProjectsView } from "@/features/projects/ProjectsView";
@@ -30,6 +26,19 @@ import { ipc } from "@/lib/ipc";
 import { isEditableTarget, matchesShortcut, SHORTCUT_ACTIONS } from "@/lib/shortcuts";
 import { applyThemeToDocument, useAppStore } from "@/stores/appStore";
 import { NAV_ITEMS } from "@/types/nav";
+
+const ChatView = lazy(() =>
+  import("@/features/chat/ChatView").then((m) => ({ default: m.ChatView })),
+);
+const ChainsView = lazy(() =>
+  import("@/features/chains/ChainsView").then((m) => ({ default: m.ChainsView })),
+);
+const CreativeView = lazy(() =>
+  import("@/features/creative/CreativeView").then((m) => ({ default: m.CreativeView })),
+);
+const EcosystemView = lazy(() =>
+  import("@/features/ecosystem/EcosystemView").then((m) => ({ default: m.EcosystemView })),
+);
 
 export function App() {
   const activeNav = useAppStore((s) => s.activeNav);
@@ -190,7 +199,15 @@ export function App() {
                 transition={{ duration: 0.16, ease: "easeOut" }}
                 className="h-full"
               >
-                {renderMainView()}
+                <Suspense
+                  fallback={
+                    <div className="flex h-full items-center justify-center text-xs text-[var(--text-muted)]">
+                      Loading workspace…
+                    </div>
+                  }
+                >
+                  {renderMainView()}
+                </Suspense>
               </motion.div>
             </ErrorBoundary>
           </main>

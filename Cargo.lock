@@ -2281,6 +2281,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "juno-cli"
+version = "0.1.0"
+dependencies = [
+ "juno-core",
+ "serde_json",
+]
+
+[[package]]
 name = "juno-core"
 version = "0.1.0"
 dependencies = [

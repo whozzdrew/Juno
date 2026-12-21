@@ -2,18 +2,18 @@
 
 Juno is a local-first AI desktop assistant targeting **macOS** (`arm64`, macOS 14.0+), built with **Tauri 2**, **React 19 + strict TypeScript**, **Tailwind CSS v4**, **Framer Motion**, **Rust**, and bundled **SQLite + FTS5**.
 
-> **Current status: Phase 9 (Productivity Suite) complete — all 16 navigation areas, all 17 settings sections, and all 12 slash commands are live.**
+> **Current status: v0.1.0 Complete (Phases 1–10) — all 16 navigation areas, all 17 settings sections, all 12 slash commands, loopback Local API, and `juno-cli` are live and verified.**
 
 ---
 
 ## Architecture
 
-Juno is organized as a clean 2-crate Rust workspace paired with a strict React/TypeScript SPA:
+Juno is organized as a clean 3-crate Rust workspace (`juno-core`, `juno-cli`, `src-tauri`) paired with a strict React/TypeScript SPA:
 
 ```text
 Juno/
 ├── crates/juno-core/       # Pure Rust core services (zero Tauri/GTK/AppKit deps)
-│   ├── migrations/         # Forward-only checksummed SQLite + FTS5 schema (0001..0002)
+│   ├── migrations/         # Forward-only checksummed SQLite + FTS5 schema (0001..0011)
 │   ├── src/
 │   │   ├── error.rs        # Structured AppError envelope
 │   │   ├── events.rs       # Decoupled EventBus trait + broadcast impl (cap 1024)
@@ -29,9 +29,23 @@ Juno/
 │   │   ├── jobs/           # Tokio BackgroundJobRunner supervisor + panic Drop guard + SQLite state
 │   │   ├── recovery/       # Startup scanner interrupting orphaned active/queued/paused jobs & expiring approvals
 │   │   ├── analytics/      # Real SQL/UTC usage_events aggregations (confirmed / estimated / unknown)
-│   │   └── search/         # Safe FTS5 query sanitizer + memory index foundation
-│   └── tests/              # Real temp-file SQLite persistence, concurrency & security regression tests
-├── src-tauri/              # Thin Tauri 2 desktop shell
+│   │   ├── search/         # Safe FTS5 query sanitizer + memory index foundation
+│   │   ├── providers/      # Real streaming HTTP/SSE clients (OpenAI, Anthropic, Gemini, OpenRouter, NIM, Ollama, Custom)
+│   │   ├── router/         # Capability/context/budget/availability ModelRouter with fallback
+│   │   ├── chat/           # Conversations, folders, branching, attachments, saved responses, exports
+│   │   ├── memory/         # FTS5-backed editable/deletable memory service
+│   │   ├── voice/          # 10-band Goertzel DSP, EnergyVad, WAV encoder, STT/TTS abstractions
+│   │   ├── agents/         # Agent Studio, tool-calling AgentRuntime, 7 built-in templates, versioning
+│   │   ├── swarms/         # DAG SwarmService, retries, approvals, Agent Rooms
+│   │   ├── chains/         # 20-node visual ChainService + NL chain drafting
+│   │   ├── computer/       # Isolated ComputerService, approval gates, panic stop/takeover
+│   │   ├── browser/        # Isolated multi-tab BrowserService, DOM extraction, atomic downloads
+│   │   ├── ecosystem/      # MCP (STDIO + Streamable HTTP), SKILL.md importer, REST/OpenAPI, DevEnv
+│   │   ├── productivity/   # Secretary, Communications, Research, Creative Studio, Automation Studio
+│   │   └── local_api/      # Opt-in 127.0.0.1-only HTTP/JSON API with Keychain Bearer auth
+│   └── tests/              # Real temp-file SQLite persistence, concurrency & M1–M10 acceptance tests
+├── crates/juno-cli/        # Local-first `juno` CLI (`status`, `agents`, `tasks`, `audit-verify`, `export`)
+├── src-tauri/              # Thin Tauri 2 desktop shell (main, voice-pill, ai-cursor, zero-IPC browser windows)
 │   ├── Info.plist          # macOS 14.0+ usage strings
 │   ├── Entitlements.plist  # Hardened Runtime (audio-input, apple-events, allow-jit; no App Sandbox)
 │   ├── capabilities/       # Least-privilege capability scoped strictly to window "main"
@@ -80,7 +94,7 @@ npx tauri build --target aarch64-apple-darwin --bundles app,dmg
 
 Juno is **macOS-only** and runs with Hardened Runtime enabled (no App Sandbox, which is incompatible with global `CGEventTap`, `AXUIElement`, PTY sessions, and MCP STDIO servers).
 
-| Permission | Info.plist / Entitlement / API | When Needed | Status in Phase 1 |
+| Permission | Info.plist / Entitlement / API | When Needed | Status in v0.1.0 |
 |---|---|---|---|
 | Keychain | `Security.framework` generic passwords (`app.juno.desktop` for user keys; `app.juno.desktop.crypto` for internal DEK) | API keys, tokens, column DEK | Active on macOS (atomic `SecItemUpdate`) |
 | Launch at Login | `~/Library/LaunchAgents` plist (`tauri_plugin_autostart::MacosLauncher::LaunchAgent`) | Optional startup launch | Active on macOS (plist, not `SMAppService`) |
@@ -88,9 +102,9 @@ Juno is **macOS-only** and runs with Hardened Runtime enabled (no App Sandbox, w
 | Microphone | `NSMicrophoneUsageDescription` + `com.apple.security.device.audio-input` | Voice push-to-talk & continuous mode | Active on macOS (`cpal` CoreAudio) |
 | Speech Recognition | `NSSpeechRecognitionUsageDescription` | Optional Apple `SFSpeechRecognizer` STT | Cloud STT active; local `whisper-rs` behind `local-whisper` flag |
 | Input Monitoring | `CGPreflightListenEventAccess` (bool; cannot separate Not Determined vs Denied) | Global `Fn` key push-to-talk (`CGEventTap`) | Active on macOS (`CGRequestListenEventAccess`) |
-| Accessibility | `AXIsProcessTrusted` (bool; cannot separate Not Determined vs Denied) | UI element inspection & input synthesis | Preflight only (Phase 6) |
-| Screen Recording | `NSScreenCaptureUsageDescription` + `CGPreflightScreenCaptureAccess` (bool) | `ScreenCaptureKit` captures | Preflight only (Phase 6) |
-| Apple Events | `NSAppleEventsUsageDescription` + `com.apple.security.automation.apple-events` | Explicit app automation | Entitlement ready (Phase 6) |
+| Accessibility | `AXIsProcessTrusted` (bool; cannot separate Not Determined vs Denied) | UI element inspection & input synthesis | Active on macOS (`CGEvent` / `osascript`) |
+| Screen Recording | `NSScreenCaptureUsageDescription` + `CGPreflightScreenCaptureAccess` (bool) | Screen captures | Active on macOS (`screencapture`) |
+| Apple Events | `NSAppleEventsUsageDescription` + `com.apple.security.automation.apple-events` | Explicit app automation | Active on macOS (`osascript`) |
 
 ---
 

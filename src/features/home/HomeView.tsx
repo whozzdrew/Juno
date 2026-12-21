@@ -56,7 +56,15 @@ export function HomeView() {
     },
   ];
 
-  const roadmapStrip = [{ phase: 10, label: "Polish, Local API/CLI & v0.1.0 Release" }];
+  const platformPhases = [
+    { label: "Foundation, Security & SQLite", status: "Active" },
+    { label: "Chat, Providers, Router & Memory", status: "Active" },
+    { label: "Voice & WhisperFlow Pill", status: "Active" },
+    { label: "Agents, Swarms & Visual Chains", status: "Active" },
+    { label: "Computer Control & Multi-Tab Browser", status: "Active" },
+    { label: "MCP, Skills, DevEnv & Productivity", status: "Active" },
+    { label: "Local API, CLI & v0.1.0 Hardening", status: "Active" },
+  ];
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8 space-y-8">
@@ -179,17 +187,17 @@ export function HomeView() {
 
         <div className="md:col-span-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
           <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-muted)]">
-            Upcoming Phases
+            Platform Status (v0.1.0)
           </h3>
           <ul className="mt-3 space-y-2">
-            {roadmapStrip.map((entry) => (
+            {platformPhases.map((entry) => (
               <li
-                key={entry.phase}
+                key={entry.label}
                 className="flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]"
               >
                 <span className="truncate">{entry.label}</span>
-                <span className="font-mono text-[10.5px] text-[var(--text-muted)] shrink-0">
-                  P{entry.phase}
+                <span className="font-mono text-[10.5px] text-[var(--success)] shrink-0">
+                  {entry.status}
                 </span>
               </li>
             ))}

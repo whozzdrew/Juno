@@ -181,6 +181,9 @@ export const ipc = {
   resetSettings: () => call<AppSettings>("reset_settings"),
   getLogStatus: () => call<LogStatus>("get_log_status"),
   exportSettingsJson: () => call<string>("export_settings_json"),
+  exportAllUserData: () => call<string>("export_all_user_data"),
+  wipeAllUserData: (confirmation: string) =>
+    call<number>("wipe_all_user_data", { confirmation }),
 
   listPermissionDomains: () => call<DomainPolicySummary[]>("list_permission_domains"),
   listPermissionRules: (includeRevoked = false) =>

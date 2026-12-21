@@ -141,6 +141,8 @@ pub fn run() {
             commands::storage::list_backups,
             commands::storage::vacuum_db,
             commands::storage::export_diagnostics_json,
+            commands::storage::export_all_user_data,
+            commands::storage::wipe_all_user_data,
             commands::storage::save_export_file,
             commands::providers::list_providers,
             commands::providers::create_provider,

@@ -166,3 +166,29 @@
 **Remaining limitations:**
 - Local cron schedules run while Juno is open; macOS sleep or quitting the app pauses local timers until relaunch (disclosed honestly in Automation Studio).
 - External email/messaging delivery requires the user to configure official OAuth/Bot API tokens and approve each outbound message in Settings → Security.
+
+
+## M10 — Polish, Local API, CLI, Data Export/Wipe & v0.1.0 Release (2026-12-21)
+
+**What works:**
+- Forward-only checksummed migration `0011_p10_indexes_hardening.sql` adding 8 composite performance indexes across `usage_events`, `messages`, `tasks`, `research_sources`, `workflow_runs`, `agent_runs`, `swarm_tasks`, and `computer_actions`.
+- Opt-in loopback-only (`127.0.0.1` / `::1` strictly enforced) HTTP/JSON Local API (`crates/juno-core/src/local_api/mod.rs`) with constant-time Bearer token verification stored in `SecretStore` (`local_api_token`), exposing `/health`, `/v1/overview`, `/v1/agents`, `/v1/tasks`, and `/v1/audit/verify`.
+- Local-first `juno-cli` (`crates/juno-cli/`) providing `juno status`, `juno agents`, `juno tasks`, `juno audit-verify`, and `juno export` directly against Juno's SQLite workspace.
+- Full sanitized user data export (`export_all_user_data_json`, guaranteed zero Keychain secrets + full `SecretRedactor` pass) and explicit confirmation-gated local data wipe (`wipe_all_user_data`, requiring exact `"WIPE JUNO DATA"` phrase while preserving built-in agent templates and audit chain integrity), wired into `Settings → Storage`.
+- `React.lazy` + `<Suspense>` bundle splitting for heavy views (`ChatView`, `ChainsView`, `CreativeView`, `EcosystemView`) and updated `HomeView` Platform Status (v0.1.0).
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`32/32` across 11 test files incl. `src/test/m10.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m10_acceptance_tests.rs` + full workspace): local API loopback-only enforcement, 401/200 Bearer auth, secret-free user export, exact-phrase wipe preserving built-in agents & valid audit chain, and all M1–M10 integration suites passing (`55+` tests).
+
+**SPEC §28 Acceptance Verification Summary:**
+- Foundation, SQLite WAL/FTS5, Keychain secret isolation, 13-domain permissions, ApprovalQueue, hash-chained audit logs, startup recovery: Verified (M1 + Task 0).
+- 7 real streaming AI providers, ModelRouter, Chat/branching/attachments/export, FTS5 Memory, confirmed/estimated usage tracking: Verified (M2).
+- macOS Fn push-to-talk, transparent WhisperFlow voice pill with real 10-band Goertzel DSP, STT/TTS abstractions, feminine default voice, VAD barge-in: Verified (M3).
+- Agent Studio, tool-calling runtime, 7 editable templates, versioning, sanitized import/export, avatars, 8-state presence: Verified (M4).
+- DAG Swarms with retries/approvals/Agent Rooms, 20-node React Flow Chain Builder + NL drafting: Verified (M5).
+- Isolated Computer Control, macOS TCC/capture/CGEvent/osascript, click-through AI cursor overlay, panic takeover: Verified (M6).
+- Multi-tab Browser, isolated profiles, HTTP(S)-only scheme & loopback CDP guards, zero-IPC webview window, untrusted DOM framing: Verified (M7).
+- MCP STDIO/HTTP client, SKILL.md untrusted-until-reviewed importer, REST/OpenAPI SSRF guard, DevEnv terminal & Git: Verified (M8).
+- Secretary, approval-gated Communications, DB-enforced Research citations, real `.xlsx`/`.pdf`/`.svg` Creative Studio, versioned Automation Studio: Verified (M9).
+- Composite SQLite indexes, loopback Local API, `juno-cli`, secret-free full export, confirmed data wipe, lazy view splitting, and `v0.1.0` `.dmg` release pipeline: Verified (M10).

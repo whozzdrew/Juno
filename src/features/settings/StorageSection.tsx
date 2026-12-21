@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Download, HardDrive, RefreshCw } from "lucide-react";
+import { Archive, Download, HardDrive, RefreshCw, Trash2 } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { ipc, toAppError } from "@/lib/ipc";
 import { formatBytes, formatTimestamp } from "@/lib/utils";
@@ -12,6 +12,7 @@ export function StorageSection() {
   const [error, setError] = useState<AppError | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [wipeConfirm, setWipeConfirm] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,6 +81,37 @@ export function StorageSection() {
       } else {
         setStatus(`Exported settings JSON (no diagnostics or secrets) to ${savedPath}`);
       }
+    } catch (err) {
+      setActionError(toAppError(err).message);
+    }
+  };
+
+  const handleExportAllData = async () => {
+    setActionError(null);
+    setStatus(null);
+    try {
+      const json = await ipc.exportAllUserData();
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(json);
+        setStatus(
+          `Copied full sanitized user data export (${formatBytes(json.length)}, zero secrets) to clipboard.`,
+        );
+      } else {
+        setStatus(`Generated full sanitized user data export (${formatBytes(json.length)}).`);
+      }
+    } catch (err) {
+      setActionError(toAppError(err).message);
+    }
+  };
+
+  const handleWipeAllData = async () => {
+    setActionError(null);
+    setStatus(null);
+    try {
+      const deleted = await ipc.wipeAllUserData(wipeConfirm);
+      setWipeConfirm("");
+      setStatus(`Wiped ${deleted} rows across user tables and cleared managed artifact folders.`);
+      await load();
     } catch (err) {
       setActionError(toAppError(err).message);
     }
@@ -167,6 +199,14 @@ export function StorageSection() {
                 <Download className="h-3.5 w-3.5" />
                 Export settings JSON
               </button>
+              <button
+                type="button"
+                onClick={() => void handleExportAllData()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Export all user data (JSON)
+              </button>
             </div>
             {actionError && (
               <p role="alert" className="text-xs text-[var(--danger)]">
@@ -201,6 +241,37 @@ export function StorageSection() {
                   ))}
                 </ul>
               )}
+            </div>
+
+            <div className="rounded-xl border border-[var(--danger)]/40 bg-[var(--bg-surface)] p-4 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-medium text-[var(--danger)]">
+                <Trash2 className="h-3.5 w-3.5" />
+                Danger zone: Wipe all local user data
+              </div>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Permanently deletes conversations, memories, projects, tasks, notes, workflows, and
+                managed attachments/artifacts. Keychain secrets and built-in agent templates are
+                preserved. Type <span className="font-mono font-semibold">WIPE JUNO DATA</span> to
+                confirm.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={wipeConfirm}
+                  onChange={(e) => setWipeConfirm(e.target.value)}
+                  placeholder="WIPE JUNO DATA"
+                  aria-label="Confirm data wipe phrase"
+                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1.5 font-mono text-xs text-[var(--text-primary)]"
+                />
+                <button
+                  type="button"
+                  disabled={wipeConfirm.trim() !== "WIPE JUNO DATA"}
+                  onClick={() => void handleWipeAllData()}
+                  className="rounded-lg bg-[var(--danger)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+                >
+                  Wipe user data
+                </button>
+              </div>
             </div>
           </div>
         )}
