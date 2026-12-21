@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
+  ArrowUp,
   Bookmark,
   Copy,
   Download,
   GitFork,
   Mic,
-  Paperclip,
+  Plus,
   RefreshCw,
-  Send,
   Square,
   Volume2,
 } from "lucide-react";
@@ -371,27 +372,46 @@ export function ChatView() {
                 </p>
               </div>
             ) : (
-              <div className="mx-auto max-w-3xl space-y-5">
+              <div className="mx-auto max-w-2xl space-y-4">
                 {messages.map((m) => (
-                  <article
+                  <motion.article
                     key={m.id}
+                    initial={{ opacity: 0, y: 8, scale: 0.985 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 32 }}
                     className={
                       m.role === "user"
-                        ? "ml-auto max-w-[85%] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-3 text-[13.5px]"
-                        : "flex items-start gap-3"
+                        ? "group ml-auto max-w-[80%] rounded-[22px] bg-[var(--bubble-user)] px-4 py-2.5 text-[13.5px] text-[var(--bubble-user-ink)] shadow-sm"
+                        : "group flex items-start gap-2.5 max-w-[88%]"
                     }
                   >
-                    {m.role !== "user" && <JunoMark size="sm" variant="badge" />}
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    {m.role !== "user" && (
+                      <div className="mt-0.5 shrink-0">
+                        <JunoMark size="sm" variant="badge" />
+                      </div>
+                    )}
+                    <div
+                      className={
+                        m.role === "user"
+                          ? "min-w-0 space-y-1"
+                          : "min-w-0 flex-1 space-y-1.5 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3"
+                      }
+                    >
                       {m.role === "user" ? (
-                        <p className="whitespace-pre-wrap text-[var(--text-primary)]">{m.content}</p>
+                        <p className="whitespace-pre-wrap">{m.content}</p>
                       ) : (
                         <MarkdownMessage content={m.content || (m.error_message ? "" : "…")} />
                       )}
                       {m.error_message && (
                         <p className="text-xs text-[var(--danger)]">{m.error_message}</p>
                       )}
-                      <div className="flex flex-wrap items-center gap-2 text-[10.5px] text-[var(--text-muted)]">
+                      <div
+                        className={
+                          m.role === "user"
+                            ? "flex flex-wrap items-center justify-end gap-2 text-[10px] opacity-0 group-hover:opacity-75 transition-opacity"
+                            : "flex flex-wrap items-center gap-2 pt-0.5 text-[10.5px] text-[var(--text-muted)] opacity-70 group-hover:opacity-100 transition-opacity"
+                        }
+                      >
                         {m.role !== "user" && m.status !== "completed" && <span>{m.status}</span>}
                         {m.input_tokens + m.output_tokens > 0 && (
                           <span className="tabular-nums">
@@ -476,32 +496,36 @@ export function ChatView() {
                         )}
                       </div>
                     </div>
-                  </article>
+                  </motion.article>
                 ))}
                 {streamingMsgId && (
-                  <article className="flex items-start gap-3">
+                  <motion.article
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="flex items-start gap-2.5 max-w-[88%]"
+                  >
                     <JunoMark size="sm" variant="badge" />
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3">
                       <MarkdownMessage content={streamingText || "Streaming…"} />
                     </div>
-                  </article>
+                  </motion.article>
                 )}
               </div>
             )}
           </AsyncView>
         </div>
 
-        {/* Composer */}
-        <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] p-4">
-          <div className="mx-auto max-w-3xl space-y-2">
+        {/* Floating Liquid Glass Pill Composer (Grokbot-style) */}
+        <div className="bg-[var(--bg-app)] px-5 pb-4 pt-2">
+          <div className="mx-auto max-w-2xl space-y-2">
             {slashMatches.length > 0 && (
-              <div className="rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-1.5 max-h-44 surface-scroll">
+              <div className="liquid-glass rounded-2xl border border-[var(--border-strong)] p-1.5 max-h-44 surface-scroll">
                 {slashMatches.map((cmd) => (
                   <button
                     key={cmd.command}
                     type="button"
                     onClick={() => setDraft(`${cmd.command} `)}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
                   >
                     <span className="font-mono text-[var(--text-primary)]">{cmd.command}</span>
                     <span className="text-[11px] text-[var(--text-muted)]">
@@ -512,7 +536,7 @@ export function ChatView() {
               </div>
             )}
             {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1.5 px-2">
                 {attachments.map((att) => (
                   <span
                     key={att.id}
@@ -523,8 +547,8 @@ export function ChatView() {
                 ))}
               </div>
             )}
-            {status && <p className="text-[11px] text-[var(--text-secondary)]">{status}</p>}
-            <div className="flex items-end gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-app)] p-2">
+            {status && <p className="px-2 text-[11px] text-[var(--text-secondary)]">{status}</p>}
+            <div className="liquid-glass flex items-end gap-2 rounded-[26px] border border-[var(--border-strong)] px-2.5 py-2">
               <input
                 ref={fileInputRef}
                 type="file"
@@ -539,10 +563,24 @@ export function ChatView() {
                 type="button"
                 aria-label="Attach file"
                 onClick={() => fileInputRef.current?.click()}
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
               >
-                <Paperclip className="h-4 w-4" />
+                <Plus className="h-4 w-4" />
               </button>
+              <textarea
+                rows={1}
+                aria-label="Chat message"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                placeholder="Message Juno…"
+                className="max-h-40 flex-1 resize-none bg-transparent py-1.5 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
               <button
                 type="button"
                 aria-label="Voice dictation"
@@ -559,33 +597,18 @@ export function ChatView() {
                     })
                     .catch((err) => setStatus(toAppError(err).message))
                 }
-                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
               >
                 <Mic className="h-4 w-4" />
               </button>
-              <textarea
-                rows={1}
-                aria-label="Chat message"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSend();
-                  }
-                }}
-                placeholder="Message Juno… (type / for commands)"
-                className="max-h-40 flex-1 resize-none bg-transparent py-1 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
               {streamingMsgId ? (
                 <button
                   type="button"
                   aria-label="Stop generation"
                   onClick={handleStop}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--danger)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-ink)]"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger)] text-white shadow-sm"
                 >
                   <Square className="h-3.5 w-3.5" />
-                  Stop
                 </button>
               ) : (
                 <button
@@ -593,10 +616,9 @@ export function ChatView() {
                   aria-label="Send message"
                   onClick={() => void handleSend()}
                   disabled={!draft.trim()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] disabled:opacity-40"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm transition-transform hover:scale-105 disabled:opacity-35"
                 >
-                  <Send className="h-3.5 w-3.5" />
-                  Send
+                  <ArrowUp className="h-4 w-4" />
                 </button>
               )}
             </div>

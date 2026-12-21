@@ -27,16 +27,10 @@ export function TopBar() {
   const pendingCount = overview?.pending_approvals ?? 0;
   const alertBadge = unreadCount + pendingCount;
 
-  const statusText = platform
-    ? platform.is_macos
-      ? "macOS native"
-      : `${platform.os} dev host`
-    : "UI preview";
-
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-app)] px-5">
-      <div className="flex items-center gap-3 min-w-0">
-        <h1 className="text-[14px] font-semibold tracking-tight text-[var(--text-primary)] truncate">
+    <header className="flex h-13 shrink-0 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-glass)] px-5 backdrop-blur-xl">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <h1 className="text-[14.5px] font-semibold tracking-tight text-[var(--text-primary)] truncate">
           {currentNav?.label ?? "Home"}
         </h1>
         {currentNav && !currentNav.built && (
@@ -44,27 +38,30 @@ export function TopBar() {
             Phase {currentNav.phase}
           </span>
         )}
-        <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[10.5px] text-[var(--text-muted)]">
-          <span
-            className={cn(
-              "h-1.5 w-1.5 rounded-full",
-              platform?.is_macos ? "bg-[var(--success)]" : "bg-[var(--accent-warm)]",
-            )}
-          />
-          {statusText}
-        </span>
+        <span
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            platform?.is_macos ? "bg-[var(--success)]" : "bg-[var(--accent-warm)]",
+          )}
+          title={
+            platform
+              ? platform.is_macos
+                ? "macOS native runtime"
+                : `${platform.os} dev host`
+              : "UI preview"
+          }
+        />
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => setGlobalSearchOpen(true)}
           aria-label="Global Search"
           title={searchHint ? `Global Search (${searchHint})` : "Global Search"}
-          className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
         >
           <Search className="h-3.5 w-3.5" />
-          <span className="hidden md:inline">Search</span>
           {searchHint && (
             <kbd className="hidden lg:inline font-mono text-[10px] text-[var(--text-muted)]">
               {searchHint}
@@ -77,7 +74,7 @@ export function TopBar() {
           onClick={() => setCommandLauncherOpen(true)}
           aria-label="Command Launcher"
           title={launcherHint ? `Command Launcher (${launcherHint})` : "Command Launcher"}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
         >
           <Command className="h-3.5 w-3.5" />
           {launcherHint && (
@@ -97,15 +94,15 @@ export function TopBar() {
           }
           title="Notification Center"
           className={cn(
-            "relative inline-flex items-center justify-center rounded-lg border p-1.5 transition-colors",
+            "relative inline-flex items-center justify-center rounded-full p-2 transition-colors",
             notificationsOpen
-              ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-              : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+              ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
           )}
         >
           <Bell className="h-4 w-4" />
           {alertBadge > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[var(--accent-warm)] px-1 text-[9.5px] font-semibold text-[var(--accent-ink)] tabular-nums">
+            <span className="absolute right-0.5 top-0.5 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-[var(--accent-warm)] px-1 text-[9px] font-semibold text-[var(--accent-ink)] tabular-nums">
               {alertBadge > 99 ? "99+" : alertBadge}
             </span>
           )}
@@ -118,10 +115,10 @@ export function TopBar() {
           aria-pressed={rightPanelOpen}
           title="Toggle inspector panel"
           className={cn(
-            "inline-flex items-center justify-center rounded-lg border p-1.5 transition-colors",
+            "inline-flex items-center justify-center rounded-full p-2 transition-colors",
             rightPanelOpen
-              ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-              : "border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
+              ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
+              : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
           )}
         >
           <PanelRight className="h-4 w-4" />

@@ -3,42 +3,52 @@
 
 :root,
 .dark {
-  --bg-app: #0c0c0d;
-  --bg-sidebar: #111113;
-  --bg-surface: #151517;
-  --bg-elevated: #1d1d20;
-  --bg-hover: #232327;
-  --border-subtle: #252528;
-  --border-strong: #37373c;
-  --text-primary: #f2efe9;
-  --text-secondary: #a4a19a;
-  --text-muted: #8e8b84;
-  --accent: #eae5d9;
+  --bg-app: #0d0d10;
+  --bg-sidebar: rgba(19, 19, 23, 0.78);
+  --bg-surface: #15151a;
+  --bg-elevated: #1e1e24;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+  --bg-glass: rgba(22, 22, 27, 0.72);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --specular: rgba(255, 255, 255, 0.08);
+  --text-primary: #f4f4f6;
+  --text-secondary: #a4a4ae;
+  --text-muted: #7c7c87;
+  --accent: #f4f4f6;
   --accent-ink: #111113;
-  --accent-warm: #d49b54;
-  --danger: #df6c65;
-  --success: #6db085;
-  --ring: #eae5d9;
+  --accent-warm: #e0a458;
+  --bubble-assistant: #1c1c22;
+  --bubble-user: #f4f4f6;
+  --bubble-user-ink: #111113;
+  --danger: #e86b64;
+  --success: #5cc486;
+  --ring: #f4f4f6;
   color-scheme: dark;
 }
 
 .light {
-  --bg-app: #f7f6f2;
-  --bg-sidebar: #efede7;
+  --bg-app: #ffffff;
+  --bg-sidebar: rgba(246, 246, 249, 0.82);
   --bg-surface: #ffffff;
-  --bg-elevated: #eae6dd;
-  --bg-hover: #e5e1d8;
-  --border-subtle: #e0dcd1;
-  --border-strong: #cac4b6;
-  --text-primary: #141415;
-  --text-secondary: #58554f;
-  --text-muted: #646057;
-  --accent: #141415;
-  --accent-ink: #f7f6f2;
-  --accent-warm: #875714;
-  --danger: #a83731;
-  --success: #2f6944;
-  --ring: #141415;
+  --bg-elevated: #f1f1f4;
+  --bg-hover: rgba(17, 17, 19, 0.045);
+  --bg-glass: rgba(255, 255, 255, 0.78);
+  --border-subtle: rgba(17, 17, 19, 0.075);
+  --border-strong: rgba(17, 17, 19, 0.15);
+  --specular: rgba(255, 255, 255, 0.9);
+  --text-primary: #111113;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
+  --accent: #111113;
+  --accent-ink: #ffffff;
+  --accent-warm: #9a6116;
+  --bubble-assistant: #f2f2f5;
+  --bubble-user: #111113;
+  --bubble-user-ink: #ffffff;
+  --danger: #b8332c;
+  --success: #246b42;
+  --ring: #111113;
   color-scheme: light;
 }
 
@@ -71,6 +81,21 @@
     outline: 1.5px solid var(--ring);
     outline-offset: 2px;
   }
+}
+
+.liquid-glass {
+  background: var(--bg-glass);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.08),
+    inset 0 1px 0 var(--specular);
+}
+
+.liquid-sidebar {
+  background: var(--bg-sidebar);
+  backdrop-filter: blur(28px) saturate(180%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
 }
 
 .surface-scroll {

@@ -194,9 +194,9 @@ export function App() {
             <ErrorBoundary resetKey={activeNav}>
               <motion.div
                 key={activeNav}
-                initial={{ opacity: 0, y: 4 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.16, ease: "easeOut" }}
+                initial={{ opacity: 0, y: 6, scale: 0.995 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ type: "spring", stiffness: 400, damping: 34, mass: 0.75 }}
                 className="h-full"
               >
                 <Suspense

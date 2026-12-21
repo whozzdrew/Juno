@@ -9,8 +9,8 @@ export function StatusBar() {
   const dbConnected = Boolean(overview && !backendError);
 
   return (
-    <footer className="flex h-7 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] px-4 text-[11px] text-[var(--text-muted)]">
-      <div className="flex items-center gap-4 min-w-0">
+    <footer className="flex h-6 shrink-0 items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-app)] px-5 text-[10.5px] text-[var(--text-muted)]">
+      <div className="flex items-center gap-3.5 min-w-0">
         <span className="inline-flex items-center gap-1.5">
           <span
             className={cn(
@@ -34,11 +34,11 @@ export function StatusBar() {
         </span>
       </div>
 
-      <div className="flex items-center gap-4 shrink-0">
+      <div className="flex items-center gap-3.5 shrink-0">
         <span className="hidden md:inline">
           {overview ? `${overview.providers_configured} providers` : "— providers"}
         </span>
-        <span className="font-mono text-[10.5px]">
+        <span className="font-mono text-[10px]">
           {platform ? platform.os_version : "desktop target: macOS"}
         </span>
       </div>
