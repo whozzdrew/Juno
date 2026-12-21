@@ -97,3 +97,19 @@
 
 **Remaining limitations:**
 - Phase 6–8 chain node types (`computer`, `browser`, `mcp`, `skill`, `code`) are placeable in the visual editor with honest `P6`/`P7`/`P8` badges and return explicit phase-gated errors until their respective phases are wired.
+
+## M6 — Computer Control & AI Cursor (2026-12-21)
+
+**What works:**
+- Forward-only checksummed migration `0007_p6_computer.sql` (`computer_sessions`, `computer_actions`).
+- Pure-Rust `ComputerService` (`crates/juno-core/src/computer/`): strict `PermissionDomain::Computer` enforcement isolated from `browser`, `ApprovalQueue` gating for mutating input actions, secret-redacted action payloads, pause/resume/stop/user-takeover/panic-stop via `RunControlRegistry`, and `AuditLogger` entries.
+- macOS native `MacosComputerHardware` (`src-tauri/src/platform/macos_computer.rs`, behind `#[cfg(target_os = "macos")]` with honest `stub_computer.rs` on Linux): real `CGPreflightScreenCaptureAccess` / `CGRequestScreenCaptureAccess`, `AXIsProcessTrusted`, `CGGetActiveDisplayList` + `CGDisplayBounds`, `screencapture` PNG capture, `CGEvent` mouse/scroll synthesis, `osascript` window listing & keyboard input, `open -a` app focus/launch, and `pbpaste`/`pbcopy` clipboard.
+- Dedicated click-through, always-on-top, transparent `ai-cursor` overlay window (`tauri.conf.json` + `capabilities/ai-cursor.json` + `set_ignore_cursor_events(true)` + `AiCursorWindow.tsx`) driven strictly by real `juno://ai-cursor` events and hidden immediately on pause/stop/takeover.
+- Live `ComputerView.tsx` control panel, `ComputerControlSection.tsx` settings, and `/computer` slash command active.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`27/27` incl. `src/test/m6.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m6_computer_tests.rs`): settings persistence, strict `Browser` vs `Computer` domain isolation, approval queue gating, secret redaction in action payloads, pause/resume, and panic user takeover.
+
+**Remaining limitations:**
+- Live macOS Screen Recording, Accessibility `CGEvent` synthesis, and `ai-cursor` compositing require TCC permissions granted on a physical Mac (non-macOS hosts return honest `UnsupportedPlatform`).

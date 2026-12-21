@@ -108,14 +108,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Computer",
     group: "Operate",
     phase: 6,
-    built: false,
+    built: true,
     summary:
       "Explicitly permitted native macOS screen capture, accessibility inspection, input control, and AI cursor overlay.",
-    plannedCapabilities: [
-      "ScreenCaptureKit frame capture and AXUIElement inspection with TCC gates",
-      "Live preview, action timeline, pause, resume, stop, and instant user takeover",
-      "Dedicated click-through AI cursor overlay reflecting only real executed actions",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "browser",
@@ -286,12 +282,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "computer_control",
     label: "Computer Control",
     phase: 6,
-    built: false,
+    built: true,
     summary: "ScreenCaptureKit capture settings, accessibility verification, panic hotkey, and AI cursor overlay controls.",
-    plannedCapabilities: [
-      "Live macOS Screen Recording and Accessibility TCC status guides",
-      "Display selection, capture retention policy, and global panic takeover hotkey",
-    ],
   },
   {
     id: "browser",

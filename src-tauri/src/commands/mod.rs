@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod chat;
+pub mod computer;
 pub mod jobs;
 pub mod memory;
 pub mod notifications;

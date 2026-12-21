@@ -82,10 +82,10 @@ describe("Juno desktop shell (Phase 1)", () => {
       ).toBeVisible();
     }
 
-    // Unbuilt Computer Control section must show Phase 6 with zero fake controls.
-    fireEvent.click(within(settingsNav).getByRole("button", { name: /^Computer Control/i }));
-    expect(await screen.findByText("Available in Phase 6")).toBeVisible();
-    const content = screen.getByLabelText(/Computer Control — coming in Phase 6/i);
+    // Unbuilt Browser section must show Phase 7 with zero fake controls.
+    fireEvent.click(within(settingsNav).getByRole("button", { name: /^Browser/i }));
+    expect(await screen.findByText("Available in Phase 7")).toBeVisible();
+    const content = screen.getByLabelText(/Browser — coming in Phase 7/i);
     expect(within(content).queryAllByRole("switch")).toHaveLength(0);
     expect(within(content).queryAllByRole("textbox")).toHaveLength(0);
   });

@@ -14,6 +14,7 @@ import { AgentsView } from "@/features/agents/AgentsView";
 import { AnalyticsView } from "@/features/analytics/AnalyticsView";
 import { ChainsView } from "@/features/chains/ChainsView";
 import { ChatView } from "@/features/chat/ChatView";
+import { ComputerView } from "@/features/computer/ComputerView";
 import { HomeView } from "@/features/home/HomeView";
 import { MemoryView } from "@/features/memory/MemoryView";
 import { ProjectsView } from "@/features/projects/ProjectsView";
@@ -129,6 +130,7 @@ export function App() {
     if (activeNav === "agents") return <AgentsView />;
     if (activeNav === "swarms") return <SwarmsView />;
     if (activeNav === "chains") return <ChainsView />;
+    if (activeNav === "computer") return <ComputerView />;
     if (activeNav === "memory") return <MemoryView />;
     if (activeNav === "analytics") return <AnalyticsView />;
     if (activeNav === "settings") return <SettingsView />;

@@ -1084,3 +1084,104 @@ export interface ChainRunRecord {
   ended_at: string | null;
   node_runs: ChainNodeRunRecord[];
 }
+
+// ── Phase 6: Computer Control & AI Cursor ─────────────────────────────────────
+
+export interface ComputerSettings {
+  ai_cursor_enabled: boolean;
+  show_action_labels: boolean;
+  capture_retention_hours: number;
+  verify_actions_with_screenshot: boolean;
+  max_action_retries: number;
+  panic_hotkey: string;
+  require_approval_for_input: boolean;
+}
+
+export interface DisplayInfo {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  is_main: boolean;
+}
+
+export interface WindowInfo {
+  app_name: string;
+  window_title: string;
+  is_frontmost: boolean;
+}
+
+export interface ComputerPermissionsStatus {
+  screen_recording_granted: boolean;
+  accessibility_granted: boolean;
+  platform_supported: boolean;
+  detail: string;
+}
+
+export interface CaptureResult {
+  display_id: string;
+  rel_path: string;
+  width: number;
+  height: number;
+  data_url: string;
+  captured_at: string;
+}
+
+export interface ComputerSessionRecord {
+  id: string;
+  project_id: string | null;
+  agent_id: string | null;
+  status: string;
+  active_display_id: string | null;
+  active_app: string | null;
+  objective: string;
+  started_at: string;
+  ended_at: string | null;
+  error_message: string | null;
+}
+
+export interface ComputerActionInput {
+  session_id: string;
+  action_type: string;
+  target_app: string | null;
+  target_label: string | null;
+  x: number | null;
+  y: number | null;
+  x2: number | null;
+  y2: number | null;
+  text: string | null;
+  hotkey: string | null;
+  sensitive: boolean | null;
+}
+
+export interface ComputerActionRecord {
+  id: string;
+  session_id: string;
+  seq: number;
+  action_type: string;
+  target_app: string | null;
+  target_label: string | null;
+  x: number | null;
+  y: number | null;
+  x2: number | null;
+  y2: number | null;
+  payload_redacted_json: Record<string, unknown>;
+  screenshot_rel_path: string | null;
+  verification_status: string;
+  approval_id: string | null;
+  status: string;
+  error_message: string | null;
+  duration_ms: number | null;
+  created_at: string;
+}
+
+export interface AiCursorEvent {
+  visible: boolean;
+  x: number;
+  y: number;
+  action: string;
+  label: string;
+  clicking: boolean;
+}

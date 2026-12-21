@@ -84,6 +84,7 @@ pub fn run() {
                 crypto_secrets: platform.crypto_secrets,
                 platform: platform.bridge,
                 voice_hw: platform.voice_hw,
+                computer_hw: platform.computer_hw,
                 tts_cancel: Arc::new(RwLock::new(CancellationToken::new())),
                 logging: log_controller,
             });
@@ -226,6 +227,20 @@ pub fn run() {
             commands::orchestration::generate_chain_from_nl,
             commands::orchestration::run_chain,
             commands::orchestration::list_chain_runs,
+            commands::computer::get_computer_settings,
+            commands::computer::save_computer_settings,
+            commands::computer::get_computer_permissions,
+            commands::computer::request_screen_recording_permission,
+            commands::computer::request_accessibility_permission,
+            commands::computer::list_computer_displays,
+            commands::computer::list_computer_windows,
+            commands::computer::capture_computer_screen,
+            commands::computer::start_computer_session,
+            commands::computer::update_computer_session_status,
+            commands::computer::panic_stop_computer_control,
+            commands::computer::list_computer_sessions,
+            commands::computer::list_computer_actions,
+            commands::computer::execute_computer_action,
         ]);
 
     let app = builder

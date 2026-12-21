@@ -386,9 +386,15 @@ fn memory_projects_attachments_intent_and_slash_commands() {
             .active_now
     );
     assert!(
+        cmds.iter()
+            .find(|c| c.command == "/computer")
+            .unwrap()
+            .active_now
+    );
+    assert!(
         !cmds
             .iter()
-            .find(|c| c.command == "/computer")
+            .find(|c| c.command == "/browser")
             .unwrap()
             .active_now
     );

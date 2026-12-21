@@ -139,9 +139,9 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/computer".to_owned(),
-            description: "Open Computer Control (Phase 6)".to_owned(),
+            description: "Open Computer Control & AI Cursor".to_owned(),
             phase: 6,
-            active_now: false,
+            active_now: true,
             target_nav: Some("computer".to_owned()),
         },
         SlashCommandMeta {

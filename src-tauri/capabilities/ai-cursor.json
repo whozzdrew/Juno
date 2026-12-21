@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ai-cursor-capability",
+  "description": "Least-privilege capability strictly for the click-through AI cursor overlay window",
+  "windows": ["ai-cursor"],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-set-ignore-cursor-events"
+  ]
+}

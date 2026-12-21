@@ -70,6 +70,15 @@ import type {
   SwarmDetail,
   SwarmMessageRecord,
   SwarmRecord,
+  AiCursorEvent,
+  CaptureResult,
+  ComputerActionInput,
+  ComputerActionRecord,
+  ComputerPermissionsStatus,
+  ComputerSessionRecord,
+  ComputerSettings,
+  DisplayInfo,
+  WindowInfo,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -400,6 +409,48 @@ export const ipc = {
     call<ChainRunRecord>("run_chain", { chainId, input }),
   listChainRuns: (chainId: string, limit = 20) =>
     call<ChainRunRecord[]>("list_chain_runs", { chainId, limit }),
+
+  // ── Phase 6: Computer Control & AI Cursor ─────────────────────────────────
+  getComputerSettings: () => call<ComputerSettings>("get_computer_settings"),
+  saveComputerSettings: (settings: ComputerSettings) =>
+    call<ComputerSettings>("save_computer_settings", { settings }),
+  getComputerPermissions: () => call<ComputerPermissionsStatus>("get_computer_permissions"),
+  requestScreenRecordingPermission: () =>
+    call<boolean>("request_screen_recording_permission"),
+  requestAccessibilityPermission: () => call<boolean>("request_accessibility_permission"),
+  listComputerDisplays: () => call<DisplayInfo[]>("list_computer_displays"),
+  listComputerWindows: () => call<WindowInfo[]>("list_computer_windows"),
+  captureComputerScreen: (displayId?: string | null) =>
+    call<CaptureResult>("capture_computer_screen", { displayId: displayId ?? null }),
+  startComputerSession: (
+    objective: string,
+    displayId?: string | null,
+    projectId?: string | null,
+    agentId?: string | null,
+  ) =>
+    call<ComputerSessionRecord>("start_computer_session", {
+      objective,
+      displayId: displayId ?? null,
+      projectId: projectId ?? null,
+      agentId: agentId ?? null,
+    }),
+  updateComputerSessionStatus: (sessionId: string, status: string) =>
+    call<ComputerSessionRecord>("update_computer_session_status", { sessionId, status }),
+  panicStopComputerControl: () => call<number>("panic_stop_computer_control"),
+  listComputerSessions: (limit = 20) =>
+    call<ComputerSessionRecord[]>("list_computer_sessions", { limit }),
+  listComputerActions: (sessionId: string) =>
+    call<ComputerActionRecord[]>("list_computer_actions", { sessionId }),
+  executeComputerAction: (input: ComputerActionInput) =>
+    call<ComputerActionRecord>("execute_computer_action", { input }),
+  subscribeAiCursor: async (
+    handler: (ev: AiCursorEvent) => void,
+  ): Promise<UnlistenFn> => {
+    if (!isTauriRuntime()) {
+      return () => undefined;
+    }
+    return listen<AiCursorEvent>("juno://ai-cursor", (ev) => handler(ev.payload));
+  },
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

@@ -2,6 +2,7 @@ pub mod agents;
 pub mod analytics;
 pub mod chains;
 pub mod chat;
+pub mod computer;
 pub mod credentials;
 pub mod db;
 pub mod error;
@@ -27,6 +28,7 @@ use crate::agents::AgentService;
 use crate::analytics::AnalyticsService;
 use crate::chains::ChainService;
 use crate::chat::ChatService;
+use crate::computer::ComputerService;
 use crate::credentials::SecretStore;
 use crate::db::{Database, DbStatus};
 use crate::error::AppResult;
@@ -106,6 +108,7 @@ pub struct JunoCore {
     pub agents: AgentService,
     pub swarms: SwarmService,
     pub chains: ChainService,
+    pub computer: ComputerService,
     pub recovery: RecoveryReport,
 }
 
@@ -190,6 +193,16 @@ impl JunoCore {
             controls.clone(),
             events.clone(),
         );
+        let computer = ComputerService::new(
+            db.clone(),
+            files.clone(),
+            permissions.clone(),
+            approvals.clone(),
+            audit.clone(),
+            redactor.clone(),
+            controls.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -217,6 +230,7 @@ impl JunoCore {
             agents,
             swarms,
             chains,
+            computer,
             recovery,
         })
     }

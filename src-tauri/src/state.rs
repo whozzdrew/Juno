@@ -1,4 +1,5 @@
 use crate::logging::LogController;
+use crate::platform::computer::ComputerHardware;
 use crate::platform::voice::VoiceHardware;
 use juno_core::JunoCore;
 use juno_core::credentials::SecretStore;
@@ -14,6 +15,7 @@ pub struct AppState {
     pub crypto_secrets: Arc<dyn SecretStore>,
     pub platform: Arc<dyn PlatformBridge>,
     pub voice_hw: Arc<dyn VoiceHardware>,
+    pub computer_hw: Arc<dyn ComputerHardware>,
     pub tts_cancel: Arc<RwLock<CancellationToken>>,
     pub logging: LogController,
 }
