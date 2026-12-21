@@ -111,16 +111,16 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/agents".to_owned(),
-            description: "Open Agent Studio (Phase 4)".to_owned(),
+            description: "Open Agent Studio".to_owned(),
             phase: 4,
-            active_now: false,
+            active_now: true,
             target_nav: Some("agents".to_owned()),
         },
         SlashCommandMeta {
             command: "/delegate".to_owned(),
-            description: "Delegate a task to a specialized agent (Phase 4)".to_owned(),
+            description: "Delegate a task to a specialized agent".to_owned(),
             phase: 4,
-            active_now: false,
+            active_now: true,
             target_nav: Some("agents".to_owned()),
         },
         SlashCommandMeta {

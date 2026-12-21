@@ -196,6 +196,21 @@ pub fn run() {
             commands::voice::capture_and_transcribe_voice,
             commands::voice::speak_tts_text,
             commands::voice::preview_tts_voice,
+            commands::agents::list_builtin_agent_tools,
+            commands::agents::get_agent_defaults,
+            commands::agents::save_agent_defaults,
+            commands::agents::list_agents,
+            commands::agents::create_agent,
+            commands::agents::update_agent,
+            commands::agents::clone_agent,
+            commands::agents::delete_agent,
+            commands::agents::list_agent_versions,
+            commands::agents::rollback_agent_version,
+            commands::agents::export_agent_bundle,
+            commands::agents::import_agent_bundle,
+            commands::agents::run_agent,
+            commands::agents::cancel_agent_run,
+            commands::agents::list_agent_runs,
         ]);
 
     let app = builder

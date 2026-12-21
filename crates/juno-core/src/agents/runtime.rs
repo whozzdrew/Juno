@@ -1,0 +1,551 @@
+use super::types::{AgentPresenceState, AgentRecord, AgentRunRecord, AgentRunStep};
+use crate::analytics::{AnalyticsService, CostKind, RecordUsageEvent};
+use crate::db::Database;
+use crate::error::{AppError, AppResult};
+use crate::events::{DomainEvent, EventBus};
+use crate::memory::{CreateMemoryInput, MemoryService};
+use crate::permissions::{
+    AuditEntryInput, AuditLogger, PermissionCheckRequest, PermissionManager, PermissionOutcome,
+};
+use crate::projects::ProjectService;
+use crate::providers::{CompletionRequest, LlmMessage, ProviderManager};
+use crate::router::{ModelRouter, RouteRequest};
+use crate::run_control::RunControlRegistry;
+use crate::security::frame_untrusted;
+use chrono::Utc;
+use rusqlite::params;
+use serde_json::Value;
+use std::sync::Arc;
+use uuid::Uuid;
+
+#[derive(Clone)]
+pub struct AgentRuntimeDeps {
+    pub db: Database,
+    pub providers: ProviderManager,
+    pub router: ModelRouter,
+    pub memory: MemoryService,
+    pub projects: ProjectService,
+    pub analytics: AnalyticsService,
+    pub permissions: PermissionManager,
+    pub audit: AuditLogger,
+    pub controls: Arc<RunControlRegistry>,
+    pub events: Arc<dyn EventBus>,
+}
+
+/// Executes an agent against a real configured model with structured tool-call support,
+/// step/token/budget caps, `PermissionManager` checks, `frame_untrusted` tool outputs,
+/// and live presence transitions persisted in SQLite and published on `EventBus`.
+pub async fn execute_agent_run(
+    deps: &AgentRuntimeDeps,
+    agent: &AgentRecord,
+    prompt: &str,
+    project_id: Option<String>,
+    conversation_id: Option<String>,
+    parent_run_id: Option<String>,
+) -> AppResult<AgentRunRecord> {
+    let prompt_trimmed = prompt.trim();
+    if prompt_trimmed.is_empty() {
+        return Err(AppError::validation("Agent prompt cannot be empty"));
+    }
+
+    // Check permission in the `agents` domain before executing.
+    let perm = deps.permissions.check(&PermissionCheckRequest {
+        domain: "agents".to_owned(),
+        action: "run".to_owned(),
+        resource: format!("agent:{}", agent.slug),
+        project_id: project_id.clone(),
+        agent_id: Some(agent.id.clone()),
+        tainted: false,
+    });
+    if matches!(perm, PermissionOutcome::Deny { .. }) {
+        return Err(AppError::permission_denied(format!(
+            "Execution of agent '{}' is denied by permission policy.",
+            agent.name
+        )));
+    }
+
+    // Resolve model via agent's preferred model or ModelRouter.
+    let route = deps.router.select(&RouteRequest {
+        preferred_model_id: agent.model_id.clone(),
+        required_context_tokens: None,
+        require_tools: false,
+        require_vision: false,
+        require_reasoning: false,
+        exclude_model_ids: Vec::new(),
+    })?;
+
+    let run_id = Uuid::now_v7().to_string();
+    let started_at = Utc::now().to_rfc3339();
+    let handle = deps.controls.register(&run_id, "agent_run");
+
+    // Create persisted agent_runs row immediately.
+    {
+        let conn = deps.db.lock()?;
+        conn.execute(
+            "INSERT INTO agent_runs (
+                id, agent_id, agent_version, project_id, conversation_id, parent_run_id,
+                status, input_prompt, final_output, steps_used, tokens_used, cost_usd,
+                trace_json, error_message, started_at, ended_at
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'thinking', ?7, NULL, 0, 0, 0.0, '[]', NULL, ?8, NULL)",
+            params![
+                run_id,
+                agent.id,
+                agent.current_version,
+                project_id,
+                conversation_id,
+                parent_run_id,
+                prompt_trimmed,
+                started_at,
+            ],
+        )?;
+    }
+
+    set_agent_presence(deps, &agent.id, AgentPresenceState::Thinking);
+
+    let mut trace: Vec<AgentRunStep> = Vec::new();
+    let (system_prompt, mut messages) =
+        build_initial_messages(deps, agent, prompt_trimmed, project_id.as_deref());
+    let enabled_tools: Vec<String> = agent
+        .tool_grants
+        .iter()
+        .filter(|g| g.enabled)
+        .map(|g| g.tool_key.clone())
+        .collect();
+
+    let max_steps = agent.max_steps.clamp(1, 25);
+    let max_tokens = agent.max_tokens_per_run.clamp(512, 200_000);
+    let mut steps_used: i64 = 0;
+    let mut tokens_used: i64 = 0;
+    let mut cost_usd: f64 = 0.0;
+    let mut final_output: Option<String> = None;
+    let mut final_status = "completed".to_owned();
+    let mut error_message: Option<String> = None;
+
+    for step in 1..=max_steps {
+        if handle.cancel_token.is_cancelled() {
+            final_status = "cancelled".to_owned();
+            error_message = Some("Agent run cancelled by user".to_owned());
+            break;
+        }
+        handle.wait_if_paused().await;
+        if let Some(budget) = agent.budget_limit_usd
+            && cost_usd >= budget
+        {
+            final_status = "failed".to_owned();
+            error_message = Some(format!(
+                "Agent budget limit (${budget:.4}) reached after {steps_used} steps."
+            ));
+            break;
+        }
+        if tokens_used >= max_tokens {
+            final_status = "failed".to_owned();
+            error_message = Some(format!(
+                "Agent token limit ({max_tokens}) reached after {steps_used} steps."
+            ));
+            break;
+        }
+
+        steps_used = step;
+        set_agent_presence(deps, &agent.id, AgentPresenceState::Thinking);
+        trace.push(AgentRunStep {
+            step,
+            kind: "model_call".to_owned(),
+            label: format!("Model step {step} ({})", route.display_name),
+            detail: format!("Calling {} via {}", route.model_key, route.reason),
+            ts: Utc::now().to_rfc3339(),
+        });
+
+        let req = CompletionRequest {
+            model_key: route.model_key.clone(),
+            messages: messages.clone(),
+            system_prompt: Some(system_prompt.clone()),
+            temperature: Some(0.3),
+            max_tokens: Some(((max_tokens - tokens_used).clamp(256, 4096)) as u32),
+            reasoning_mode: None,
+        };
+
+        let step_result = deps
+            .providers
+            .stream_chat(&route.provider_id, &req, &handle.cancel_token, |_delta| {})
+            .await;
+
+        let res = match step_result {
+            Ok(r) => r,
+            Err(err) => {
+                final_status = if handle.cancel_token.is_cancelled() {
+                    "cancelled".to_owned()
+                } else {
+                    "failed".to_owned()
+                };
+                error_message = Some(err.message.clone());
+                trace.push(AgentRunStep {
+                    step,
+                    kind: "error".to_owned(),
+                    label: "Model call failed".to_owned(),
+                    detail: err.message,
+                    ts: Utc::now().to_rfc3339(),
+                });
+                break;
+            }
+        };
+
+        let step_tokens = res.usage.input_tokens + res.usage.output_tokens;
+        tokens_used += step_tokens;
+        let step_cost = estimate_step_cost(
+            deps,
+            &route.model_id,
+            res.usage.input_tokens,
+            res.usage.output_tokens,
+        );
+        cost_usd += step_cost.unwrap_or(0.0);
+
+        let _ = deps.analytics.record(RecordUsageEvent {
+            project_id: project_id.clone(),
+            conversation_id: conversation_id.clone(),
+            agent_id: Some(agent.id.clone()),
+            swarm_id: None,
+            chain_run_id: None,
+            workflow_run_id: None,
+            provider_id: Some(route.provider_id.clone()),
+            model_id: Some(route.model_id.clone()),
+            operation_type: "agent_step".to_owned(),
+            input_tokens: res.usage.input_tokens,
+            output_tokens: res.usage.output_tokens,
+            cached_tokens: res.usage.cached_tokens,
+            latency_ms: Some(res.latency_ms),
+            duration_ms: Some(res.latency_ms),
+            cost_usd: step_cost,
+            cost_kind: if step_cost.is_some() {
+                CostKind::Estimated
+            } else {
+                CostKind::Unknown
+            },
+            status: "ok".to_owned(),
+            error_code: None,
+            tool_name: None,
+        });
+
+        // Check if the model emitted a structured tool call (`{"tool": "...", "args": {...}}`).
+        if let Some((tool_name, args)) = parse_tool_call(&res.content) {
+            if !enabled_tools.iter().any(|t| t == &tool_name) {
+                let denied_msg = format!(
+                    "Tool '{tool_name}' is not granted to agent '{}'. Respond without calling this tool.",
+                    agent.name
+                );
+                trace.push(AgentRunStep {
+                    step,
+                    kind: "tool_denied".to_owned(),
+                    label: format!("Denied tool: {tool_name}"),
+                    detail: denied_msg.clone(),
+                    ts: Utc::now().to_rfc3339(),
+                });
+                messages.push(LlmMessage {
+                    role: "assistant".to_owned(),
+                    content: res.content,
+                    images: Vec::new(),
+                });
+                messages.push(LlmMessage {
+                    role: "user".to_owned(),
+                    content: denied_msg,
+                    images: Vec::new(),
+                });
+                continue;
+            }
+
+            set_agent_presence(deps, &agent.id, AgentPresenceState::Working);
+            let tool_output =
+                execute_builtin_tool(deps, agent, project_id.as_deref(), &tool_name, &args);
+            let framed = frame_untrusted("tool_output", &format!("tool:{tool_name}"), &tool_output);
+            trace.push(AgentRunStep {
+                step,
+                kind: "tool_call".to_owned(),
+                label: format!("Executed tool: {tool_name}"),
+                detail: tool_output.chars().take(400).collect(),
+                ts: Utc::now().to_rfc3339(),
+            });
+            messages.push(LlmMessage {
+                role: "assistant".to_owned(),
+                content: res.content,
+                images: Vec::new(),
+            });
+            messages.push(LlmMessage {
+                role: "user".to_owned(),
+                content: format!("Tool '{tool_name}' result:\n{}", framed.wrapped),
+                images: Vec::new(),
+            });
+            continue;
+        }
+
+        // Final natural-language answer.
+        final_output = Some(res.content);
+        break;
+    }
+
+    if final_output.is_none() && final_status == "completed" {
+        final_status = "failed".to_owned();
+        error_message = Some(format!(
+            "Agent reached max_steps ({max_steps}) without producing a final answer."
+        ));
+    }
+
+    deps.controls.remove(&run_id);
+    let ended_at = Utc::now().to_rfc3339();
+    let end_presence = match final_status.as_str() {
+        "completed" => AgentPresenceState::Completed,
+        "cancelled" => AgentPresenceState::Idle,
+        _ => AgentPresenceState::Failed,
+    };
+    set_agent_presence(deps, &agent.id, end_presence);
+
+    let trace_json = serde_json::to_string(&trace).unwrap_or_else(|_| "[]".to_owned());
+    {
+        let conn = deps.db.lock()?;
+        conn.execute(
+            "UPDATE agent_runs
+             SET status = ?1, final_output = ?2, steps_used = ?3, tokens_used = ?4,
+                 cost_usd = ?5, trace_json = ?6, error_message = ?7, ended_at = ?8
+             WHERE id = ?9",
+            params![
+                final_status,
+                final_output,
+                steps_used,
+                tokens_used,
+                cost_usd,
+                trace_json,
+                error_message,
+                ended_at,
+                run_id,
+            ],
+        )?;
+    }
+
+    let _ = deps.audit.append(AuditEntryInput {
+        actor_type: "agent".to_owned(),
+        actor_id: Some(agent.id.clone()),
+        run_id: Some(run_id.clone()),
+        domain: "agents".to_owned(),
+        action: "run".to_owned(),
+        resource: format!("agent:{}", agent.slug),
+        decision: "allow".to_owned(),
+        approval_id: None,
+        rule_id: None,
+        tainted: false,
+        summary: format!(
+            "Agent '{}' finished with status '{}' ({steps_used} steps, {tokens_used} tokens)",
+            agent.name, final_status
+        ),
+        outcome: if final_status == "completed" {
+            "ok".to_owned()
+        } else {
+            final_status.clone()
+        },
+        error_code: None,
+    });
+
+    Ok(AgentRunRecord {
+        id: run_id,
+        agent_id: agent.id.clone(),
+        agent_version: agent.current_version,
+        project_id,
+        conversation_id,
+        parent_run_id,
+        status: final_status,
+        input_prompt: prompt_trimmed.to_owned(),
+        final_output,
+        steps_used,
+        tokens_used,
+        cost_usd,
+        trace,
+        error_message,
+        started_at,
+        ended_at: Some(ended_at),
+    })
+}
+
+fn build_initial_messages(
+    deps: &AgentRuntimeDeps,
+    agent: &AgentRecord,
+    prompt: &str,
+    project_id: Option<&str>,
+) -> (String, Vec<LlmMessage>) {
+    let mut sys = String::new();
+    if !agent.system_prompt.trim().is_empty() {
+        sys.push_str(agent.system_prompt.trim());
+    } else {
+        sys.push_str(&format!("You are {}, {}.", agent.name, agent.role));
+    }
+    if !agent.personality.trim().is_empty() {
+        sys.push_str(&format!("\nPersonality: {}", agent.personality.trim()));
+    }
+    if !agent.specialization.trim().is_empty() {
+        sys.push_str(&format!(
+            "\nSpecialization: {}",
+            agent.specialization.trim()
+        ));
+    }
+
+    let enabled_tools: Vec<&str> = agent
+        .tool_grants
+        .iter()
+        .filter(|g| g.enabled)
+        .map(|g| g.tool_key.as_str())
+        .collect();
+    if !enabled_tools.is_empty() {
+        sys.push_str("\n\nAvailable tools: ");
+        sys.push_str(&enabled_tools.join(", "));
+        sys.push_str(
+            "\nTo invoke a tool, respond ONLY with JSON: {\"tool\":\"<name>\",\"args\":{...}}. Otherwise respond directly in plain text/Markdown.",
+        );
+    }
+
+    if agent.memory_enabled
+        && let Ok(items) = deps
+            .memory
+            .retrieve_for_context(prompt, project_id, Some(&agent.id), 4)
+        && !items.is_empty()
+    {
+        let mut mem_block = String::new();
+        for m in items {
+            mem_block.push_str(&format!("- [{}] {}: {}\n", m.scope, m.title, m.content));
+        }
+        let framed = frame_untrusted("memory_item", "agent_memory", &mem_block);
+        sys.push_str("\n\nRelevant local memory:\n");
+        sys.push_str(&framed.wrapped);
+    }
+
+    (
+        sys,
+        vec![LlmMessage {
+            role: "user".to_owned(),
+            content: prompt.to_owned(),
+            images: Vec::new(),
+        }],
+    )
+}
+
+fn parse_tool_call(content: &str) -> Option<(String, Value)> {
+    let trimmed = content.trim();
+    let json_str = trimmed
+        .strip_prefix("```json")
+        .and_then(|s| s.strip_suffix("```"))
+        .map(str::trim)
+        .unwrap_or(trimmed);
+    if !json_str.starts_with('{') || !json_str.ends_with('}') {
+        return None;
+    }
+    let val: Value = serde_json::from_str(json_str).ok()?;
+    let tool = val.get("tool")?.as_str()?.trim().to_owned();
+    if tool.is_empty() {
+        return None;
+    }
+    let args = val
+        .get("args")
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    Some((tool, args))
+}
+
+fn execute_builtin_tool(
+    deps: &AgentRuntimeDeps,
+    agent: &AgentRecord,
+    project_id: Option<&str>,
+    tool_name: &str,
+    args: &Value,
+) -> String {
+    match tool_name {
+        "get_current_time" => Utc::now().to_rfc3339(),
+        "list_projects" => match deps.projects.list(false) {
+            Ok(list) => {
+                if list.is_empty() {
+                    "No active projects.".to_owned()
+                } else {
+                    list.into_iter()
+                        .map(|p| format!("- {} ({}): {}", p.name, p.id, p.description))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                }
+            }
+            Err(e) => format!("Error listing projects: {}", e.message),
+        },
+        "search_memory" => {
+            let query = args.get("query").and_then(Value::as_str).unwrap_or("");
+            match deps.memory.list(None, project_id, Some(query), 8) {
+                Ok(items) => {
+                    if items.is_empty() {
+                        "No matching memories found.".to_owned()
+                    } else {
+                        items
+                            .into_iter()
+                            .map(|m| format!("- [{}] {}: {}", m.scope, m.title, m.content))
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    }
+                }
+                Err(e) => format!("Error searching memory: {}", e.message),
+            }
+        }
+        "save_memory" => {
+            let title = args
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("Agent Note");
+            let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+            if content.trim().is_empty() {
+                return "Refused to save empty memory content.".to_owned();
+            }
+            match deps.memory.create(CreateMemoryInput {
+                scope: "agent".to_owned(),
+                project_id: project_id.map(str::to_owned),
+                agent_id: Some(agent.id.clone()),
+                conversation_id: None,
+                kind: "agent_memory".to_owned(),
+                title: title.to_owned(),
+                content: content.to_owned(),
+                source_type: Some("agent_tool".to_owned()),
+                source_id: Some(agent.id.clone()),
+            }) {
+                Ok(rec) => format!("Saved agent memory '{}' (id: {}).", rec.title, rec.id),
+                Err(e) => format!("Error saving memory: {}", e.message),
+            }
+        }
+        other => format!("Unknown tool '{other}'."),
+    }
+}
+
+fn estimate_step_cost(
+    deps: &AgentRuntimeDeps,
+    model_id: &str,
+    input_tokens: i64,
+    output_tokens: i64,
+) -> Option<f64> {
+    let conn = deps.db.lock().ok()?;
+    let (in_cost, out_cost): (Option<f64>, Option<f64>) = conn
+        .query_row(
+            "SELECT input_cost_per_mtok, output_cost_per_mtok FROM models WHERE id = ?1",
+            params![model_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .ok()?;
+    match (in_cost, out_cost) {
+        (Some(ic), Some(oc)) => {
+            Some(((input_tokens as f64) * ic + (output_tokens as f64) * oc) / 1_000_000.0)
+        }
+        _ => None,
+    }
+}
+
+pub fn set_agent_presence(deps: &AgentRuntimeDeps, agent_id: &str, state: AgentPresenceState) {
+    if let Ok(conn) = deps.db.lock() {
+        let _ = conn.execute(
+            "UPDATE agents SET presence_state = ?1, updated_at = ?2 WHERE id = ?3",
+            params![state.as_str(), Utc::now().to_rfc3339(), agent_id],
+        );
+    }
+    deps.events.publish(DomainEvent::Custom {
+        topic: "agent_presence".to_owned(),
+        data: serde_json::json!({
+            "agent_id": agent_id,
+            "state": state.as_str(),
+        }),
+    });
+}

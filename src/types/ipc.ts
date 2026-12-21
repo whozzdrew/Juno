@@ -737,3 +737,180 @@ export interface VoiceSessionRecord {
   status: string;
   error_message: string | null;
 }
+
+// ── Phase 4: Agents & Agent Studio ────────────────────────────────────────────
+
+export type AgentPresenceState =
+  | "idle"
+  | "thinking"
+  | "working"
+  | "communicating"
+  | "waiting"
+  | "paused"
+  | "completed"
+  | "failed";
+
+export type AvatarKind = "library" | "uploaded" | "ai_generated";
+
+export interface AvatarRecord {
+  id: string;
+  kind: AvatarKind;
+  library_key: string | null;
+  primary_color: string;
+  accent_color: string;
+  storage_rel_path: string | null;
+  mime_type: string | null;
+  generation_prompt: string | null;
+  data_url: string | null;
+  created_at: string;
+}
+
+export interface AvatarInput {
+  kind: AvatarKind;
+  library_key: string | null;
+  primary_color: string;
+  accent_color: string;
+  image_base64: string | null;
+  mime_type: string | null;
+  generation_prompt: string | null;
+}
+
+export interface AgentToolGrant {
+  tool_key: string;
+  enabled: boolean;
+  config_json: Record<string, unknown>;
+}
+
+export interface BuiltinToolMeta {
+  key: string;
+  label: string;
+  description: string;
+}
+
+export interface AgentRecord {
+  id: string;
+  slug: string;
+  name: string;
+  avatar_id: string | null;
+  avatar: AvatarRecord | null;
+  description: string;
+  personality: string;
+  role: string;
+  specialization: string;
+  system_prompt: string;
+  provider_id: string | null;
+  model_id: string | null;
+  memory_enabled: boolean;
+  memory_scopes: string[];
+  max_steps: number;
+  max_tokens_per_run: number;
+  budget_limit_usd: number | null;
+  current_version: number;
+  presence_state: AgentPresenceState;
+  is_template_origin: boolean;
+  tool_grants: AgentToolGrant[];
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateAgentInput {
+  slug: string | null;
+  name: string;
+  description: string;
+  personality: string;
+  role: string;
+  specialization: string;
+  system_prompt: string;
+  provider_id: string | null;
+  model_id: string | null;
+  memory_enabled: boolean;
+  memory_scopes: string[];
+  max_steps: number;
+  max_tokens_per_run: number;
+  budget_limit_usd: number | null;
+  avatar: AvatarInput | null;
+  tool_grants: AgentToolGrant[];
+}
+
+export interface UpdateAgentInput {
+  name: string;
+  description: string;
+  personality: string;
+  role: string;
+  specialization: string;
+  system_prompt: string;
+  provider_id: string | null;
+  model_id: string | null;
+  memory_enabled: boolean;
+  memory_scopes: string[];
+  max_steps: number;
+  max_tokens_per_run: number;
+  budget_limit_usd: number | null;
+  avatar: AvatarInput | null;
+  tool_grants: AgentToolGrant[];
+  change_note: string | null;
+}
+
+export interface AgentVersionRecord {
+  id: string;
+  agent_id: string;
+  version: number;
+  snapshot_json: Record<string, unknown>;
+  change_note: string;
+  created_at: string;
+}
+
+export interface AgentRunStep {
+  step: number;
+  kind: string;
+  label: string;
+  detail: string;
+  ts: string;
+}
+
+export interface AgentRunRecord {
+  id: string;
+  agent_id: string;
+  agent_version: number;
+  project_id: string | null;
+  conversation_id: string | null;
+  parent_run_id: string | null;
+  status: string;
+  input_prompt: string;
+  final_output: string | null;
+  steps_used: number;
+  tokens_used: number;
+  cost_usd: number;
+  trace: AgentRunStep[];
+  error_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface AgentExportBundle {
+  format_version: number;
+  slug: string;
+  name: string;
+  description: string;
+  personality: string;
+  role: string;
+  specialization: string;
+  system_prompt: string;
+  memory_enabled: boolean;
+  memory_scopes: string[];
+  max_steps: number;
+  max_tokens_per_run: number;
+  budget_limit_usd: number | null;
+  avatar_library_key: string | null;
+  avatar_primary_color: string;
+  avatar_accent_color: string;
+  tool_grants: AgentToolGrant[];
+}
+
+export interface AgentDefaultsSettings {
+  default_max_steps: number;
+  default_max_tokens_per_run: number;
+  default_budget_limit_usd: number | null;
+  require_approval_for_mutating_tools: boolean;
+}

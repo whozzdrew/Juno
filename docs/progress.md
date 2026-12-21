@@ -58,3 +58,22 @@
 **Remaining limitations:**
 - Local `whisper-rs` offline STT is gated behind the off-by-default `local-whisper` Cargo feature (requires CMake/C++ toolchain & local model file); cloud OpenAI-compatible STT is active out of the box when a provider is configured.
 - Physical `Fn` key `CGEventTap` interception and live microphone/speaker playback require verification on a physical Mac with Input Monitoring and Microphone TCC permissions granted.
+
+## M4 — Agents & Agent Studio (2026-12-20)
+
+**What works:**
+- Forward-only checksummed migration `0005_p4_agents.sql` (`avatars`, `agents`, `agent_versions`, `agent_tool_grants`, `agent_skill_assignments`, `agent_mcp_assignments`, `agent_runs`).
+- Pure-Rust `AgentService` & `AgentRuntime` (`crates/juno-core/src/agents/`):
+  - Seeds all 7 editable starter templates (`Atlas`, `Nova`, `Pixel`, `Coder`, `Sage`, `Sentinel`, `Echo`) once on an empty database without overwriting user edits.
+  - Full CRUD, cloning, sanitized JSON import/export (zero secrets/API keys/local paths), immutable version snapshots with one-click rollback, and persistent custom avatars (built-in geometric library, primary/accent color customization, and atomic file uploads stored in `$APP_DATA/avatars/`).
+  - Real `AgentRuntime` with tool-calling loop (`search_memory`, `save_memory`, `list_projects`, `get_current_time`), `PermissionManager` checks in the `agents` domain, `frame_untrusted` wrapping of tool outputs and retrieved memory, step/token/USD budget limits, `RunControlRegistry` cancellation, live 8-state presence persistence + `EventBus` updates, `usage_events` recording, and hash-chained `AuditLogger` entries.
+- Thin Tauri IPC wrappers (`src-tauri/src/commands/agents.rs`) and `/agents` + `/delegate` slash commands enabled.
+- Full Agent Studio UI (`src/features/agents/AgentsView.tsx`, `AgentAvatar.tsx`) and live Settings → Agents defaults (`src/features/settings/AgentsSection.tsx`).
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`24/24` incl. `src/test/m4.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m4_agents_tests.rs`): verifies all 7 seeded templates, versioning + rollback, cloning, sanitized import/export, and end-to-end tool-calling agent execution against a local mock OpenAI-compatible SSE server with presence transitions and persisted run history.
+
+**Remaining limitations:**
+- MCP and Skill tool bindings (`agent_skill_assignments`, `agent_mcp_assignments`) are schema-ready and will populate once Phase 8 (Skills & MCP) lands.
+- AI image generation for avatars requires a configured image-capable provider; library glyphs, color customization, and image uploads work locally without any API key.

@@ -10,6 +10,7 @@ import { StatusBar } from "@/components/shell/StatusBar";
 import { TopBar } from "@/components/shell/TopBar";
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
+import { AgentsView } from "@/features/agents/AgentsView";
 import { AnalyticsView } from "@/features/analytics/AnalyticsView";
 import { ChatView } from "@/features/chat/ChatView";
 import { HomeView } from "@/features/home/HomeView";
@@ -123,6 +124,7 @@ export function App() {
     if (activeNav === "home") return <HomeView />;
     if (activeNav === "chat") return <ChatView />;
     if (activeNav === "projects") return <ProjectsView />;
+    if (activeNav === "agents") return <AgentsView />;
     if (activeNav === "memory") return <MemoryView />;
     if (activeNav === "analytics") return <AnalyticsView />;
     if (activeNav === "settings") return <SettingsView />;

@@ -1,3 +1,4 @@
+pub mod agents;
 pub mod analytics;
 pub mod chat;
 pub mod credentials;
@@ -20,6 +21,7 @@ pub mod security;
 pub mod settings;
 pub mod voice;
 
+use crate::agents::AgentService;
 use crate::analytics::AnalyticsService;
 use crate::chat::ChatService;
 use crate::credentials::SecretStore;
@@ -97,6 +99,7 @@ pub struct JunoCore {
     pub memory: MemoryService,
     pub chat: ChatService,
     pub voice: VoiceEngine,
+    pub agents: AgentService,
     pub recovery: RecoveryReport,
 }
 
@@ -151,6 +154,19 @@ impl JunoCore {
             events.clone(),
         );
         let voice = VoiceEngine::new(db.clone(), events.clone());
+        let agents = AgentService::new(
+            db.clone(),
+            files.clone(),
+            providers.clone(),
+            router.clone(),
+            memory.clone(),
+            projects.clone(),
+            analytics.clone(),
+            permissions.clone(),
+            audit.clone(),
+            controls.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -175,6 +191,7 @@ impl JunoCore {
             memory,
             chat,
             voice,
+            agents,
             recovery,
         })
     }

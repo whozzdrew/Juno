@@ -64,14 +64,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Agents",
     group: "Orchestration",
     phase: 4,
-    built: false,
+    built: true,
     summary:
       "Agent Studio and live runtime for specialized autonomous assistants with unique avatars, limits, and versioning.",
-    plannedCapabilities: [
-      "7 editable templates: Atlas, Nova, Pixel, Coder, Sage, Sentinel, and Echo",
-      "Unique avatars (built-in library, custom colors, upload, and optional AI generation)",
-      "Real 8-state presence tracking, tool grants, budgets, and rollback versioning",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "swarms",
@@ -291,12 +287,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "agents",
     label: "Agents",
     phase: 4,
-    built: false,
+    built: true,
     summary: "Default agent execution limits, budget caps, and avatar preferences.",
-    plannedCapabilities: [
-      "Default max steps, token caps, and USD budget circuit breakers",
-      "Template reset and import trust defaults",
-    ],
   },
   {
     id: "computer_control",

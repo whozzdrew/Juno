@@ -53,6 +53,14 @@ import type {
   VoiceLevelFrame,
   VoiceSessionRecord,
   VoiceSettings,
+  AgentDefaultsSettings,
+  AgentExportBundle,
+  AgentRecord,
+  AgentRunRecord,
+  AgentVersionRecord,
+  BuiltinToolMeta,
+  CreateAgentInput,
+  UpdateAgentInput,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -325,6 +333,43 @@ export const ipc = {
     call<void>("speak_tts_text", { text, voiceIdOverride: voiceIdOverride ?? null }),
   previewTtsVoice: (voiceId?: string | null) =>
     call<void>("preview_tts_voice", { voiceId: voiceId ?? null }),
+
+  // ── Phase 4: Agents & Agent Studio ────────────────────────────────────────
+  listBuiltinAgentTools: () => call<BuiltinToolMeta[]>("list_builtin_agent_tools"),
+  getAgentDefaults: () => call<AgentDefaultsSettings>("get_agent_defaults"),
+  saveAgentDefaults: (settings: AgentDefaultsSettings) =>
+    call<AgentDefaultsSettings>("save_agent_defaults", { settings }),
+  listAgents: (includeArchived = false) =>
+    call<AgentRecord[]>("list_agents", { includeArchived }),
+  createAgent: (input: CreateAgentInput) => call<AgentRecord>("create_agent", { input }),
+  updateAgent: (id: string, input: UpdateAgentInput) =>
+    call<AgentRecord>("update_agent", { id, input }),
+  cloneAgent: (id: string, newName?: string | null) =>
+    call<AgentRecord>("clone_agent", { id, newName: newName ?? null }),
+  deleteAgent: (id: string) => call<void>("delete_agent", { id }),
+  listAgentVersions: (agentId: string) =>
+    call<AgentVersionRecord[]>("list_agent_versions", { agentId }),
+  rollbackAgentVersion: (agentId: string, version: number) =>
+    call<AgentRecord>("rollback_agent_version", { agentId, version }),
+  exportAgentBundle: (agentId: string) =>
+    call<AgentExportBundle>("export_agent_bundle", { agentId }),
+  importAgentBundle: (bundle: AgentExportBundle) =>
+    call<AgentRecord>("import_agent_bundle", { bundle }),
+  runAgent: (
+    agentId: string,
+    prompt: string,
+    projectId?: string | null,
+    conversationId?: string | null,
+  ) =>
+    call<AgentRunRecord>("run_agent", {
+      agentId,
+      prompt,
+      projectId: projectId ?? null,
+      conversationId: conversationId ?? null,
+    }),
+  cancelAgentRun: (runId: string) => call<boolean>("cancel_agent_run", { runId }),
+  listAgentRuns: (agentId?: string | null, limit = 30) =>
+    call<AgentRunRecord[]>("list_agent_runs", { agentId: agentId ?? null, limit }),
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

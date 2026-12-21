@@ -1,5 +1,6 @@
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { AdvancedSection } from "@/features/settings/AdvancedSection";
+import { AgentsSection } from "@/features/settings/AgentsSection";
 import {
   AppearanceSection,
   GeneralSection,
@@ -49,6 +50,8 @@ export function SettingsView() {
         return <ModelsSection />;
       case "voice":
         return <VoiceSection />;
+      case "agents":
+        return <AgentsSection />;
       case "memory":
         return <MemorySettingsSection />;
       case "notifications":
