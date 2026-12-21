@@ -316,4 +316,9 @@ pub const BUILTIN_AGENT_TOOLS: &[(&str, &str, &str)] = &[
         "Create Note",
         "Save a local note (args: title, content).",
     ),
+    (
+        "delegate_to_agent",
+        "Delegate to Agent",
+        "Hand off a scoped subtask to another specialist agent (args: agent_slug, task).",
+    ),
 ];

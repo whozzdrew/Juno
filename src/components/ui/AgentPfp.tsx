@@ -1,4 +1,3 @@
-import { JunoMark } from "@/components/ui/JunoMark";
 import { cn } from "@/lib/utils";
 
 interface AgentPfpProps {
@@ -16,6 +15,9 @@ interface CharacterShape {
   eyeOffsetX?: number;
   eyeOffsetY?: number;
 }
+
+const JUNO_CLOUD_PATH =
+  "M27 9.5c5.8 0 10.5 3.4 11.9 8.1 4.6-1.4 9.7.5 12.2 4.7 2.2 3.6 1.9 8-.2 11.2 4.3 2.5 6.5 7.6 5 12.5-1.5 4.7-5.7 7.6-10.4 7.5-1.9 4.3-6.3 7.2-11.3 7.2-4.2 0-7.9-2-10.2-5.1-4.6 2.5-10.4 1.3-13.5-3.1-2.6-3.6-2.6-8.3-.4-11.8-4.4-2.3-6.7-7.4-5.2-12.3 1.3-4.4 5.2-7.2 9.5-7.5.8-6.4 6.4-11.4 13.6-11.4Z";
 
 const CHARACTER_SHAPES: Record<string, CharacterShape> = {
   // Atlas — plump organic bean / pebble
@@ -86,20 +88,48 @@ export function AgentPfp({ agentKey, size = "sm", working = false, className }: 
   const norm = agentKey.toLowerCase().trim();
 
   if (norm === "juno" || norm === "") {
+    const gradId = `juno-3d-${size}`;
     return (
       <span
         className={cn(
-          "relative inline-flex shrink-0 items-center justify-center rounded-full",
+          "relative inline-flex shrink-0 items-center justify-center",
           SIZES[size],
-          working && "ring-2 ring-[var(--success)]/70 ring-offset-1 ring-offset-[var(--bg-app)]",
+          working && "rounded-full ring-2 ring-[var(--success)] ring-offset-2 ring-offset-[var(--bg-app)]",
           className,
         )}
       >
-        <JunoMark
-          size={size === "xs" ? "xs" : size === "lg" ? "lg" : "sm"}
-          variant="ghost"
-          className="h-full w-full"
-        />
+        <svg
+          viewBox="0 0 64 64"
+          className="h-full w-full drop-shadow-[0_4px_10px_rgba(0,0,0,0.22)]"
+          aria-hidden="true"
+        >
+          <defs>
+            <radialGradient id={gradId} cx="34%" cy="26%" r="74%">
+              <stop offset="0%" stopColor="#323238" />
+              <stop offset="55%" stopColor="#141417" />
+              <stop offset="100%" stopColor="#070709" />
+            </radialGradient>
+          </defs>
+          <path d={JUNO_CLOUD_PATH} fill={`url(#${gradId})`} className="dark:fill-[#f4f4f6]" />
+          <g transform="rotate(-24 34 34)">
+            <rect
+              x="25.5"
+              y="26.5"
+              width="6.2"
+              height="13.8"
+              rx="3.1"
+              className="fill-white dark:fill-[#111113]"
+            />
+            <rect
+              x="36"
+              y="26.5"
+              width="6.2"
+              height="13.8"
+              rx="3.1"
+              className="fill-white dark:fill-[#111113]"
+            />
+          </g>
+        </svg>
       </span>
     );
   }

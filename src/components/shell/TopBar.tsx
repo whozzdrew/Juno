@@ -134,9 +134,9 @@ export function TopBar() {
           onClick={() => setMenuOpen((v) => !v)}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          className="liquid-glass inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] px-2.5 py-1.5 pr-3.5 text-[13px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+          className="liquid-glass inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] px-2.5 py-1.5 pr-3.5 text-[13.5px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
         >
-          <AgentPfp agentKey={pillAgent.key} size="xs" working={pillState.working} />
+          <AgentPfp agentKey={pillAgent.key} size="sm" working={pillState.working} className="h-6 w-6" />
           <motion.span
             key={pillAgent.id}
             initial={{ opacity: 0, y: 3 }}

@@ -827,6 +827,56 @@ fn execute_builtin_tool(
                 Err(e) => format!("DB lock error: {}", e.message),
             }
         }
+        "delegate_to_agent" => {
+            let slug = args
+                .get("agent_slug")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_lowercase();
+            let task = args
+                .get("task")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if slug.is_empty() || task.is_empty() {
+                return "delegate_to_agent requires 'agent_slug' and 'task'.".to_owned();
+            }
+            match deps.db.lock() {
+                Ok(conn) => {
+                    let target: Option<(String, String)> = conn
+                        .query_row(
+                            "SELECT id, name FROM agents WHERE (lower(slug) = ?1 OR lower(name) = ?1) AND archived_at IS NULL LIMIT 1",
+                            params![slug],
+                            |r| Ok((r.get(0)?, r.get(1)?)),
+                        )
+                        .ok();
+                    match target {
+                        Some((target_id, target_name)) => {
+                            let task_id = Uuid::now_v7().to_string();
+                            let now = Utc::now().to_rfc3339();
+                            let _ = conn.execute(
+                                "INSERT INTO tasks (id, project_id, title, description, status, priority, due_at, completed_at, created_at, updated_at)
+                                 VALUES (?1, ?2, ?3, ?4, 'in_progress', 'medium', NULL, NULL, ?5, ?5)",
+                                params![
+                                    task_id,
+                                    project_id,
+                                    format!("@{target_name}: {task}"),
+                                    format!("Delegated by {} to {} ({})", agent.name, target_name, target_id),
+                                    now
+                                ],
+                            );
+                            format!(
+                                "Delegated task to {} (id: {}): '{}'.",
+                                target_name, target_id, task
+                            )
+                        }
+                        None => format!("No active agent found matching '{slug}'."),
+                    }
+                }
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
         other => format!("Unknown tool '{other}'."),
     }
 }

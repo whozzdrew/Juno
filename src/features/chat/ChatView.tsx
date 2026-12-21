@@ -11,13 +11,13 @@ import {
   Paperclip,
   Plus,
   RefreshCw,
+  ShieldAlert,
   Square,
   Trash2,
   Volume2,
 } from "lucide-react";
 import { AgentPfp } from "@/components/ui/AgentPfp";
 import { AsyncView } from "@/components/ui/AsyncView";
-import { JunoMark } from "@/components/ui/JunoMark";
 import { MarkdownMessage } from "@/features/chat/MarkdownMessage";
 import { ipc, toAppError } from "@/lib/ipc";
 import { useAppStore } from "@/stores/appStore";
@@ -36,6 +36,8 @@ export function ChatView() {
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const setActiveSettingsSection = useAppStore((s) => s.setActiveSettingsSection);
   const activeAgentId = useAppStore((s) => s.activeAgentId);
+  const approvals = useAppStore((s) => s.approvals);
+  const decideApproval = useAppStore((s) => s.decideApproval);
 
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
   const [, setFolders] = useState<ConversationFolder[]>([]);
@@ -443,13 +445,62 @@ export function ChatView() {
       <div className="surface-scroll flex flex-1 flex-col px-6 py-4">
         {showEmptyCenterpiece ? (
           <div className="m-auto flex max-w-md flex-col items-center text-center py-10">
-            <AgentPfp agentKey={activeAgentId} size="lg" className="h-24 w-24" />
+            <AgentPfp agentKey={activeAgentId} size="lg" className="h-28 w-28" />
             <h2 className="mt-4 text-3xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[34px]">
               Talk. Think. <span className="text-[var(--text-muted)]">Ship.</span>
             </h2>
             <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
               Your local-first AI assistant, powered by Juno.
             </p>
+            {approvals.length > 0 && (
+              <div className="mt-6 w-full space-y-2.5 text-left">
+                {approvals.slice(0, 3).map((req) => (
+                  <motion.div
+                    key={req.id}
+                    initial={{ opacity: 0, y: 10, scale: 0.96 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                    className="liquid-glass rounded-3xl border border-[var(--accent-warm)]/40 p-4 shadow-lg"
+                  >
+                    <div className="flex items-start gap-3">
+                      <AgentPfp agentKey={req.actor_id ?? "sentinel"} size="sm" working />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                          <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-warm)] shrink-0" />
+                          <span className="truncate">Permission needed · {req.action}</span>
+                        </div>
+                        <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)] truncate">
+                          {req.domain} · {req.resource}
+                        </p>
+                        <div className="mt-3 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => void decideApproval(req.id, "approve_once")}
+                            className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent-ink)] hover:opacity-90"
+                          >
+                            Approve once
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void decideApproval(req.id, "approve_and_create_rule")}
+                            className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                          >
+                            Always allow
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void decideApproval(req.id, "deny")}
+                            className="rounded-full px-3 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+                          >
+                            Deny
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </div>
+            )}
           </div>
         ) : (
           <AsyncView
@@ -472,7 +523,7 @@ export function ChatView() {
                   >
                     {m.role !== "user" && (
                       <div className="mt-0.5 shrink-0">
-                        <JunoMark size="sm" variant="badge" />
+                        <AgentPfp agentKey={activeAgentId} size="sm" />
                       </div>
                     )}
                     <div
@@ -589,12 +640,64 @@ export function ChatView() {
                     animate={{ opacity: 1, y: 0 }}
                     className="flex items-start gap-2.5 max-w-[88%]"
                   >
-                    <JunoMark size="sm" variant="ghost" />
-                    <div className="min-w-0 flex-1 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3">
-                      <MarkdownMessage content={streamingText || "Streaming…"} />
+                    <AgentPfp agentKey={activeAgentId} size="sm" working />
+                    <div className="min-w-0 flex-1 space-y-1.5 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3">
+                      <div className="flex items-center gap-2 text-[11px] font-medium text-[var(--success)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)] animate-pulse" />
+                        <span className="capitalize">{activeAgentId} is working…</span>
+                      </div>
+                      <MarkdownMessage content={streamingText || "Thinking…"} />
                     </div>
                   </motion.article>
                 )}
+                <AnimatePresence>
+                  {approvals.map((req) => (
+                    <motion.div
+                      key={req.id}
+                      initial={{ opacity: 0, y: 12, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.96 }}
+                      transition={{ type: "spring", stiffness: 420, damping: 30 }}
+                      className="liquid-glass mx-auto max-w-lg rounded-3xl border border-[var(--accent-warm)]/40 p-4 shadow-lg"
+                    >
+                      <div className="flex items-start gap-3">
+                        <AgentPfp agentKey={req.actor_id ?? "sentinel"} size="sm" working />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                            <ShieldAlert className="h-3.5 w-3.5 text-[var(--accent-warm)] shrink-0" />
+                            <span className="truncate">Permission needed · {req.action}</span>
+                          </div>
+                          <p className="mt-0.5 text-[11.5px] text-[var(--text-secondary)] truncate">
+                            {req.domain} · {req.resource}
+                          </p>
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void decideApproval(req.id, "approve_once")}
+                              className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11.5px] font-medium text-[var(--accent-ink)] hover:opacity-90"
+                            >
+                              Approve once
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void decideApproval(req.id, "approve_and_create_rule")}
+                              className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                            >
+                              Always allow
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void decideApproval(req.id, "deny")}
+                              className="rounded-full px-3 py-1 text-[11.5px] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--danger)]"
+                            >
+                              Deny
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
               </div>
           </AsyncView>
         )}
