@@ -6,6 +6,7 @@ use tokio_util::sync::CancellationToken;
 pub type LevelCallback = Arc<dyn Fn(VoiceLevelFrame) + Send + Sync>;
 
 /// Hardware push-to-talk events emitted by the native macOS `CGEventTap` Fn/Globe listener.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PttHardwareEvent {
     FnDown,
