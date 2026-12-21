@@ -79,6 +79,13 @@ import type {
   ComputerSettings,
   DisplayInfo,
   WindowInfo,
+  BrowserBookmarkRecord,
+  BrowserDownloadRecord,
+  BrowserHistoryRecord,
+  BrowserProfileRecord,
+  BrowserTabRecord,
+  CreateBrowserProfileInput,
+  ExtractedPageData,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -451,6 +458,52 @@ export const ipc = {
     }
     return listen<AiCursorEvent>("juno://ai-cursor", (ev) => handler(ev.payload));
   },
+
+  // ── Phase 7: Built-in Multi-Tab Browser ───────────────────────────────────
+  listBrowserProfiles: () => call<BrowserProfileRecord[]>("list_browser_profiles"),
+  createBrowserProfile: (input: CreateBrowserProfileInput) =>
+    call<BrowserProfileRecord>("create_browser_profile", { input }),
+  updateBrowserProfileDomains: (
+    profileId: string,
+    allowedDomains: string[],
+    deniedDomains: string[],
+    cdpEndpoint: string | null,
+  ) =>
+    call<BrowserProfileRecord>("update_browser_profile_domains", {
+      profileId,
+      allowedDomains,
+      deniedDomains,
+      cdpEndpoint,
+    }),
+  listBrowserTabs: (profileId: string) =>
+    call<BrowserTabRecord[]>("list_browser_tabs", { profileId }),
+  openBrowserTab: (profileId: string, url?: string | null) =>
+    call<BrowserTabRecord>("open_browser_tab", { profileId, url: url ?? null }),
+  navigateBrowserTab: (tabId: string, url: string) =>
+    call<BrowserTabRecord>("navigate_browser_tab", { tabId, url }),
+  closeBrowserTab: (tabId: string) => call<void>("close_browser_tab", { tabId }),
+  openBrowserWebviewWindow: (profileId: string, url: string) =>
+    call<void>("open_browser_webview_window", { profileId, url }),
+  listBrowserBookmarks: (profileId: string) =>
+    call<BrowserBookmarkRecord[]>("list_browser_bookmarks", { profileId }),
+  addBrowserBookmark: (profileId: string, title: string, url: string, folder?: string | null) =>
+    call<BrowserBookmarkRecord>("add_browser_bookmark", {
+      profileId,
+      title,
+      url,
+      folder: folder ?? null,
+    }),
+  deleteBrowserBookmark: (id: string) => call<void>("delete_browser_bookmark", { id }),
+  listBrowserHistory: (profileId: string, limit = 50) =>
+    call<BrowserHistoryRecord[]>("list_browser_history", { profileId, limit }),
+  listBrowserDownloads: (profileId: string) =>
+    call<BrowserDownloadRecord[]>("list_browser_downloads", { profileId }),
+  extractBrowserPageDom: (profileId: string, url: string) =>
+    call<ExtractedPageData>("extract_browser_page_dom", { profileId, url }),
+  downloadBrowserUrl: (profileId: string, url: string) =>
+    call<BrowserDownloadRecord>("download_browser_url", { profileId, url }),
+  requestBrowserFormSubmitApproval: (profileId: string, url: string, fieldNames: string[]) =>
+    call<string>("request_browser_form_submit_approval", { profileId, url, fieldNames }),
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

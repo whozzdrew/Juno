@@ -241,6 +241,22 @@ pub fn run() {
             commands::computer::list_computer_sessions,
             commands::computer::list_computer_actions,
             commands::computer::execute_computer_action,
+            commands::browser::list_browser_profiles,
+            commands::browser::create_browser_profile,
+            commands::browser::update_browser_profile_domains,
+            commands::browser::list_browser_tabs,
+            commands::browser::open_browser_tab,
+            commands::browser::navigate_browser_tab,
+            commands::browser::close_browser_tab,
+            commands::browser::open_browser_webview_window,
+            commands::browser::list_browser_bookmarks,
+            commands::browser::add_browser_bookmark,
+            commands::browser::delete_browser_bookmark,
+            commands::browser::list_browser_history,
+            commands::browser::list_browser_downloads,
+            commands::browser::extract_browser_page_dom,
+            commands::browser::download_browser_url,
+            commands::browser::request_browser_form_submit_approval,
         ]);
 
     let app = builder

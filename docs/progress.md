@@ -113,3 +113,18 @@
 
 **Remaining limitations:**
 - Live macOS Screen Recording, Accessibility `CGEvent` synthesis, and `ai-cursor` compositing require TCC permissions granted on a physical Mac (non-macOS hosts return honest `UnsupportedPlatform`).
+
+## M7 — Built-in Multi-Tab Browser & Automation (2026-12-21)
+
+**What works:**
+- Forward-only checksummed migration `0008_p7_browser.sql` (`browser_profiles`, `browser_tabs`, `browser_bookmarks`, `browser_history`, `browser_downloads`).
+- Pure-Rust `BrowserService` (`crates/juno-core/src/browser/`): isolated persistent profiles under `$APP_DATA/browser_profiles/`, strict `PermissionDomain::Browser` isolation from `computer`, strict `http://`/`https://` URL scheme validation (blocking `file://`, `javascript:`, `tauri://`), per-profile domain allowlists/denylists, loopback-only external CDP validation, multi-tab CRUD, bookmarks, history, atomic downloads, real HTTP DOM/links/forms extractor wrapped in `frame_untrusted`, and `ApprovalQueue` gating for form submission.
+- Secondary isolated `WebviewWindow` launcher (`open_browser_webview_window`) giving untrusted external web pages zero privileged Juno IPC capabilities.
+- Live `BrowserView.tsx`, `BrowserSection.tsx` settings, and `/browser` slash command active.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`28/28` incl. `src/test/m7.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m7_browser_tests.rs`): loopback CDP enforcement, scheme & denied-domain blocking, strict `Computer` vs `Browser` domain isolation, real HTTP DOM/link/form extraction with `frame_untrusted`, atomic file download, and form-submit approval queueing.
+
+**Remaining limitations:**
+- Full client-side JavaScript rendering inside `extract_page_dom` uses static HTML fetch; interactive JS-rendered pages can be opened visually in an isolated zero-IPC `WebviewWindow` or connected to a user-launched local Chromium CDP endpoint.

@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod analytics;
+pub mod browser;
 pub mod chains;
 pub mod chat;
 pub mod computer;
@@ -26,6 +27,7 @@ pub mod voice;
 
 use crate::agents::AgentService;
 use crate::analytics::AnalyticsService;
+use crate::browser::BrowserService;
 use crate::chains::ChainService;
 use crate::chat::ChatService;
 use crate::computer::ComputerService;
@@ -109,6 +111,7 @@ pub struct JunoCore {
     pub swarms: SwarmService,
     pub chains: ChainService,
     pub computer: ComputerService,
+    pub browser: BrowserService,
     pub recovery: RecoveryReport,
 }
 
@@ -203,6 +206,15 @@ impl JunoCore {
             controls.clone(),
             events.clone(),
         );
+        let browser = BrowserService::new(
+            db.clone(),
+            files.clone(),
+            settings.clone(),
+            permissions.clone(),
+            approvals.clone(),
+            audit.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -231,6 +243,7 @@ impl JunoCore {
             swarms,
             chains,
             computer,
+            browser,
             recovery,
         })
     }

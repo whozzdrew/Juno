@@ -1185,3 +1185,90 @@ export interface AiCursorEvent {
   label: string;
   clicking: boolean;
 }
+
+// ── Phase 7: Built-in Multi-Tab Browser ───────────────────────────────────────
+
+export interface BrowserProfileRecord {
+  id: string;
+  name: string;
+  storage_rel_path: string;
+  is_external_cdp: boolean;
+  cdp_endpoint: string | null;
+  allowed_domains: string[];
+  denied_domains: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateBrowserProfileInput {
+  name: string;
+  is_external_cdp: boolean;
+  cdp_endpoint: string | null;
+  allowed_domains: string[];
+  denied_domains: string[];
+}
+
+export interface BrowserTabRecord {
+  id: string;
+  profile_id: string;
+  title: string;
+  url: string;
+  is_active: boolean;
+  sort_order: number;
+  last_screenshot_path: string | null;
+  updated_at: string;
+}
+
+export interface BrowserBookmarkRecord {
+  id: string;
+  profile_id: string;
+  folder: string;
+  title: string;
+  url: string;
+  favicon_url: string | null;
+  created_at: string;
+}
+
+export interface BrowserHistoryRecord {
+  id: string;
+  profile_id: string;
+  url: string;
+  title: string;
+  visited_at: string;
+}
+
+export interface BrowserDownloadRecord {
+  id: string;
+  profile_id: string;
+  url: string;
+  storage_rel_path: string | null;
+  filename: string;
+  mime_type: string | null;
+  size_bytes: number;
+  status: string;
+  error_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+}
+
+export interface ExtractedLink {
+  text: string;
+  href: string;
+}
+
+export interface ExtractedFormField {
+  name: string;
+  input_type: string;
+  placeholder: string | null;
+}
+
+export interface ExtractedPageData {
+  url: string;
+  status_code: number;
+  title: string;
+  text_excerpt: string;
+  framed_text: string;
+  links: ExtractedLink[];
+  form_fields: ExtractedFormField[];
+  fetched_at: string;
+}

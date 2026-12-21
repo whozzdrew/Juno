@@ -118,14 +118,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Browser",
     group: "Operate",
     phase: 7,
-    built: false,
+    built: true,
     summary:
       "Built-in multi-tab browser with isolated profiles, DOM extraction, and approval-gated agent automation.",
-    plannedCapabilities: [
-      "Persistent isolated profiles kept separate from OS browser sessions",
-      "Dedicated Browser permission boundary isolated from Computer Control",
-      "Optional opt-in connection to user-launched external Chromium CDP",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "communications",
@@ -289,12 +285,8 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "browser",
     label: "Browser",
     phase: 7,
-    built: false,
+    built: true,
     summary: "Isolated browser profiles, domain allowlists/denylists, and optional external Chromium CDP settings.",
-    plannedCapabilities: [
-      "Per-profile cookie isolation kept strictly separate from OS default browser",
-      "Explicit opt-in loopback CDP endpoint configuration",
-    ],
   },
   {
     id: "voice",

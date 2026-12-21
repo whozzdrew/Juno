@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod browser;
 pub mod chat;
 pub mod computer;
 pub mod jobs;

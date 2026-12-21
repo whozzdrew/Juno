@@ -1,6 +1,7 @@
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { AdvancedSection } from "@/features/settings/AdvancedSection";
 import { AgentsSection } from "@/features/settings/AgentsSection";
+import { BrowserSection } from "@/features/settings/BrowserSection";
 import { ComputerControlSection } from "@/features/settings/ComputerControlSection";
 import {
   AppearanceSection,
@@ -55,6 +56,8 @@ export function SettingsView() {
         return <AgentsSection />;
       case "computer_control":
         return <ComputerControlSection />;
+      case "browser":
+        return <BrowserSection />;
       case "memory":
         return <MemorySettingsSection />;
       case "notifications":

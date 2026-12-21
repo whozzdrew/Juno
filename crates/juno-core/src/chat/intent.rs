@@ -146,9 +146,9 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/browser".to_owned(),
-            description: "Open built-in Browser automation (Phase 7)".to_owned(),
+            description: "Open built-in Browser automation".to_owned(),
             phase: 7,
-            active_now: false,
+            active_now: true,
             target_nav: Some("browser".to_owned()),
         },
         SlashCommandMeta {

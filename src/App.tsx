@@ -12,6 +12,7 @@ import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AgentsView } from "@/features/agents/AgentsView";
 import { AnalyticsView } from "@/features/analytics/AnalyticsView";
+import { BrowserView } from "@/features/browser/BrowserView";
 import { ChainsView } from "@/features/chains/ChainsView";
 import { ChatView } from "@/features/chat/ChatView";
 import { ComputerView } from "@/features/computer/ComputerView";
@@ -131,6 +132,7 @@ export function App() {
     if (activeNav === "swarms") return <SwarmsView />;
     if (activeNav === "chains") return <ChainsView />;
     if (activeNav === "computer") return <ComputerView />;
+    if (activeNav === "browser") return <BrowserView />;
     if (activeNav === "memory") return <MemoryView />;
     if (activeNav === "analytics") return <AnalyticsView />;
     if (activeNav === "settings") return <SettingsView />;

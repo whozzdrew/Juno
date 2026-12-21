@@ -165,7 +165,7 @@ describe("M1 Iteration 2 remediation regressions", () => {
     });
     await waitFor(() => {
       expect(within(nav).getByRole("button", { name: "Agents" })).toBeVisible();
-      expect(within(nav).getByRole("button", { name: "Browser (Phase 7)" })).toBeVisible();
+      expect(within(nav).getByRole("button", { name: "Skills & MCP (Phase 8)" })).toBeVisible();
     });
 
     // Command Launcher combobox ARIA wiring and li role=none.

@@ -57,7 +57,6 @@ export function HomeView() {
   ];
 
   const roadmapStrip = [
-    { phase: 7, label: "Built-in Browser" },
     { phase: 8, label: "Skills, MCP & DevEnv" },
     { phase: 9, label: "Secretary, Research & Creative" },
   ];
