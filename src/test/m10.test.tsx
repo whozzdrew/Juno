@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { HomeView } from "@/features/home/HomeView";
 import { StorageSection } from "@/features/settings/StorageSection";
 
-describe("M10 Polish, Data Export/Wipe & Platform Status", () => {
-  it("renders Platform Status v0.1.0 on HomeView with all phases active", () => {
+describe("M10 Polish, Data Export/Wipe & Minimal Home", () => {
+  it("renders clean minimal HomeView centerpiece and pill composer", () => {
     render(<HomeView />);
-    expect(screen.getByText(/Platform Status \(v0\.1\.0\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Local API, CLI & v0\.1\.0 Hardening/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your local-first AI assistant, powered by Juno\./i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Ask Juno anything/i)).toBeInTheDocument();
   });
 
   it("renders StorageSection cleanly in preview mode", () => {

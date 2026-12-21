@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { CommandLauncher } from "@/components/shell/CommandLauncher";
 import { GlobalSearchModal } from "@/components/shell/GlobalSearchModal";
 import { NotificationDrawer } from "@/components/shell/NotificationDrawer";
+import { PermissionsOnboardingModal } from "@/components/shell/PermissionsOnboardingModal";
 import { RightPanel } from "@/components/shell/RightPanel";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { StatusBar } from "@/components/shell/StatusBar";
@@ -220,6 +221,7 @@ export function App() {
         <CommandLauncher />
         <GlobalSearchModal />
         <NotificationDrawer />
+        <PermissionsOnboardingModal />
       </div>
     </MotionConfig>
   );

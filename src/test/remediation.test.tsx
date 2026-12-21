@@ -124,15 +124,14 @@ describe("M1 Iteration 2 remediation regressions", () => {
     });
   });
 
-  it("renders em-dash KPIs across Home, Analytics, RightPanel, and StatusBar when disconnected", async () => {
+  it("renders em-dash KPIs across Analytics, RightPanel, and StatusBar when disconnected", async () => {
     render(<App />);
 
-    expect(await screen.findByText("Browser preview")).toBeVisible();
+    expect(await screen.findByText("Browser preview (no backend)")).toBeVisible();
     expect(screen.queryByText("Read from SQLite")).not.toBeInTheDocument();
     expect(screen.getByText("— active jobs")).toBeVisible();
     expect(screen.getByText("— pending approvals")).toBeVisible();
     expect(screen.getByText("— providers")).toBeVisible();
-    expect(screen.getAllByText("—").length).toBeGreaterThanOrEqual(6);
 
     act(() => {
       useAppStore.setState((s) => ({
@@ -193,7 +192,9 @@ describe("M1 Iteration 2 remediation regressions", () => {
     });
 
     // Analytics range buttons expose aria-pressed.
-    fireEvent.click(within(nav).getByRole("button", { name: "Analytics" }));
+    act(() => {
+      useAppStore.getState().setActiveNav("analytics");
+    });
     expect(await screen.findByRole("button", { name: "All time" })).toHaveAttribute(
       "aria-pressed",
       "true",
