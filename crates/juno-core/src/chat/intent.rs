@@ -153,9 +153,9 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/code".to_owned(),
-            description: "Open sandboxed Developer Environment (Phase 8)".to_owned(),
+            description: "Open sandboxed Developer Environment".to_owned(),
             phase: 8,
-            active_now: false,
+            active_now: true,
             target_nav: Some("skills_mcp".to_owned()),
         },
         SlashCommandMeta {

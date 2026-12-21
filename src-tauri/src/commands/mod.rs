@@ -2,6 +2,7 @@ pub mod agents;
 pub mod browser;
 pub mod chat;
 pub mod computer;
+pub mod ecosystem;
 pub mod jobs;
 pub mod memory;
 pub mod notifications;

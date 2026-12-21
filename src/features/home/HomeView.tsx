@@ -56,10 +56,7 @@ export function HomeView() {
     },
   ];
 
-  const roadmapStrip = [
-    { phase: 8, label: "Skills, MCP & DevEnv" },
-    { phase: 9, label: "Secretary, Research & Creative" },
-  ];
+  const roadmapStrip = [{ phase: 9, label: "Secretary, Research & Creative" }];
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8 space-y-8">

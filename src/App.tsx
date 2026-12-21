@@ -16,6 +16,7 @@ import { BrowserView } from "@/features/browser/BrowserView";
 import { ChainsView } from "@/features/chains/ChainsView";
 import { ChatView } from "@/features/chat/ChatView";
 import { ComputerView } from "@/features/computer/ComputerView";
+import { EcosystemView } from "@/features/ecosystem/EcosystemView";
 import { HomeView } from "@/features/home/HomeView";
 import { MemoryView } from "@/features/memory/MemoryView";
 import { ProjectsView } from "@/features/projects/ProjectsView";
@@ -133,6 +134,7 @@ export function App() {
     if (activeNav === "chains") return <ChainsView />;
     if (activeNav === "computer") return <ComputerView />;
     if (activeNav === "browser") return <BrowserView />;
+    if (activeNav === "skills_mcp") return <EcosystemView />;
     if (activeNav === "memory") return <MemoryView />;
     if (activeNav === "analytics") return <AnalyticsView />;
     if (activeNav === "settings") return <SettingsView />;

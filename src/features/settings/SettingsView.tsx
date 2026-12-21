@@ -3,6 +3,7 @@ import { AdvancedSection } from "@/features/settings/AdvancedSection";
 import { AgentsSection } from "@/features/settings/AgentsSection";
 import { BrowserSection } from "@/features/settings/BrowserSection";
 import { ComputerControlSection } from "@/features/settings/ComputerControlSection";
+import { McpSection, SkillsSection } from "@/features/settings/EcosystemSections";
 import {
   AppearanceSection,
   GeneralSection,
@@ -58,6 +59,10 @@ export function SettingsView() {
         return <ComputerControlSection />;
       case "browser":
         return <BrowserSection />;
+      case "mcp":
+        return <McpSection />;
+      case "skills":
+        return <SkillsSection />;
       case "memory":
         return <MemorySettingsSection />;
       case "notifications":

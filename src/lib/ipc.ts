@@ -86,6 +86,21 @@ import type {
   BrowserTabRecord,
   CreateBrowserProfileInput,
   ExtractedPageData,
+  ApiEndpointRecord,
+  AuthorSkillInput,
+  CreateIntegrationInput,
+  CreateMcpServerInput,
+  DevCommandResult,
+  DevEnvCapabilities,
+  DevTraceRecord,
+  GitStatusReport,
+  IntegrationRecord,
+  McpCallResult,
+  McpLogRecord,
+  McpServerRecord,
+  McpToolRecord,
+  RestCallResult,
+  SkillRecord,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -504,6 +519,48 @@ export const ipc = {
     call<BrowserDownloadRecord>("download_browser_url", { profileId, url }),
   requestBrowserFormSubmitApproval: (profileId: string, url: string, fieldNames: string[]) =>
     call<string>("request_browser_form_submit_approval", { profileId, url, fieldNames }),
+
+  // ── Phase 8: Ecosystem (MCP, Skills, APIs) & Dev Environment ──────────────
+  listMcpServers: () => call<McpServerRecord[]>("list_mcp_servers"),
+  createMcpServer: (input: CreateMcpServerInput) =>
+    call<McpServerRecord>("create_mcp_server", { input }),
+  deleteMcpServer: (id: string) => call<void>("delete_mcp_server", { id }),
+  discoverMcpTools: (serverId: string) => call<McpToolRecord[]>("discover_mcp_tools", { serverId }),
+  listMcpTools: (serverId: string) => call<McpToolRecord[]>("list_mcp_tools", { serverId }),
+  listMcpLogs: (serverId: string, limit = 40) =>
+    call<McpLogRecord[]>("list_mcp_logs", { serverId, limit }),
+  callMcpTool: (serverId: string, toolName: string, args: Record<string, unknown>) =>
+    call<McpCallResult>("call_mcp_tool", { serverId, toolName, arguments: args }),
+  listSkills: () => call<SkillRecord[]>("list_skills"),
+  importSkillFromLocal: (folderPath: string) =>
+    call<SkillRecord>("import_skill_from_local", { folderPath }),
+  importSkillFromGit: (repoUrl: string) => call<SkillRecord>("import_skill_from_git", { repoUrl }),
+  authorSkill: (input: AuthorSkillInput) => call<SkillRecord>("author_skill", { input }),
+  reviewSkill: (id: string, trustStatus: string, enable: boolean) =>
+    call<SkillRecord>("review_skill", { id, trustStatus, enable }),
+  deleteSkill: (id: string) => call<void>("delete_skill", { id }),
+  listIntegrations: () => call<IntegrationRecord[]>("list_integrations"),
+  createIntegration: (input: CreateIntegrationInput) =>
+    call<IntegrationRecord>("create_integration", { input }),
+  listApiEndpoints: (integrationId: string) =>
+    call<ApiEndpointRecord[]>("list_api_endpoints", { integrationId }),
+  callRestEndpoint: (
+    integrationId: string,
+    method: string,
+    path: string,
+    body?: Record<string, unknown> | null,
+  ) =>
+    call<RestCallResult>("call_rest_endpoint", {
+      integrationId,
+      method,
+      path,
+      body: body ?? null,
+    }),
+  getDevenvCapabilities: () => call<DevEnvCapabilities>("get_devenv_capabilities"),
+  runDevCommand: (cwd: string, command: string, approved = false) =>
+    call<DevCommandResult>("run_dev_command", { cwd, command, approved }),
+  getGitStatus: (cwd: string) => call<GitStatusReport>("get_git_status", { cwd }),
+  listDevTraces: (limit = 40) => call<DevTraceRecord[]>("list_dev_traces", { limit }),
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

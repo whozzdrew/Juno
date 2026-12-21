@@ -53,6 +53,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0008_p7_browser",
         sql: include_str!("../../migrations/0008_p7_browser.sql"),
     },
+    Migration {
+        version: 9,
+        name: "0009_p8_ecosystem_devenv",
+        sql: include_str!("../../migrations/0009_p8_ecosystem_devenv.sql"),
+    },
 ];
 
 pub fn migration_checksum(sql: &str) -> String {

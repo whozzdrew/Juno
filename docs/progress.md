@@ -128,3 +128,21 @@
 
 **Remaining limitations:**
 - Full client-side JavaScript rendering inside `extract_page_dom` uses static HTML fetch; interactive JS-rendered pages can be opened visually in an isolated zero-IPC `WebviewWindow` or connected to a user-launched local Chromium CDP endpoint.
+
+## M8 — Ecosystem (MCP, SKILL.md, APIs) & Dev Environment (2026-12-21)
+
+**What works:**
+- Forward-only checksummed migration `0009_p8_ecosystem_devenv.sql` (`skills`, `skill_reviews`, `mcp_servers`, `mcp_tools`, `mcp_logs`, `integrations`, `api_endpoints`, `webhooks`, `dev_sessions`, `dev_execution_traces`).
+- Pure-Rust `EcosystemService` (`crates/juno-core/src/ecosystem/`):
+  - Real MCP JSON-RPC 2.0 client over STDIO and Streamable HTTP with Keychain auth tokens, tool discovery (`tools/list`), schema caching, redacted `mcp_logs`, `frame_untrusted` tool outputs, and `PermissionDomain::Mcp` enforcement.
+  - Real `SKILL.md` parser & importer (local folders and safe `git clone --depth 1 --` repos) always starting as `unreviewed` and `enabled = false` until explicitly reviewed and approved by the user.
+  - REST & OpenAPI spec parser (`api_endpoints`), SSRF metadata IP guard (`169.254.169.254`), Keychain secrets, and `ApprovalQueue` gating for mutating HTTP methods.
+  - Dev Environment: honest Docker/Git/Python/Node capability detection, approval-gated shell command runner with secret redaction, real Git status/branch/commit inspector, and `dev_execution_traces`.
+- Live `EcosystemView.tsx`, `McpSection`, `SkillsSection`, and `/code` slash command active.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`29/29` incl. `src/test/m8.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m8_ecosystem_tests.rs`): real Streamable HTTP MCP discovery & tool execution with `frame_untrusted`, local `SKILL.md` untrusted-until-reviewed gate, OpenAPI parsing & SSRF metadata guard, and terminal approval gating.
+
+**Remaining limitations:**
+- When Docker is not installed on the host, code execution honestly reports `restricted_host` mode and requires explicit `ApprovalQueue` confirmation.

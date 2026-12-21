@@ -6,6 +6,7 @@ pub mod chat;
 pub mod computer;
 pub mod credentials;
 pub mod db;
+pub mod ecosystem;
 pub mod error;
 pub mod events;
 pub mod files;
@@ -33,6 +34,7 @@ use crate::chat::ChatService;
 use crate::computer::ComputerService;
 use crate::credentials::SecretStore;
 use crate::db::{Database, DbStatus};
+use crate::ecosystem::EcosystemService;
 use crate::error::AppResult;
 use crate::events::{BroadcastEventBus, EventBus};
 use crate::files::FileService;
@@ -112,6 +114,7 @@ pub struct JunoCore {
     pub chains: ChainService,
     pub computer: ComputerService,
     pub browser: BrowserService,
+    pub ecosystem: EcosystemService,
     pub recovery: RecoveryReport,
 }
 
@@ -215,6 +218,17 @@ impl JunoCore {
             audit.clone(),
             events.clone(),
         );
+        let ecosystem = EcosystemService::new(
+            db.clone(),
+            files.clone(),
+            secrets.clone(),
+            redactor.clone(),
+            settings.clone(),
+            permissions.clone(),
+            approvals.clone(),
+            audit.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -244,6 +258,7 @@ impl JunoCore {
             chains,
             computer,
             browser,
+            ecosystem,
             recovery,
         })
     }

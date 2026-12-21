@@ -398,9 +398,15 @@ fn memory_projects_attachments_intent_and_slash_commands() {
             .active_now
     );
     assert!(
+        cmds.iter()
+            .find(|c| c.command == "/code")
+            .unwrap()
+            .active_now
+    );
+    assert!(
         !cmds
             .iter()
-            .find(|c| c.command == "/code")
+            .find(|c| c.command == "/research")
             .unwrap()
             .active_now
     );

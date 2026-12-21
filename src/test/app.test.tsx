@@ -82,12 +82,9 @@ describe("Juno desktop shell (Phase 1)", () => {
       ).toBeVisible();
     }
 
-    // Unbuilt MCP section must show Phase 8 with zero fake controls.
+    // Built MCP section renders live entry point to MCP Manager.
     fireEvent.click(within(settingsNav).getByRole("button", { name: /^MCP/i }));
-    expect(await screen.findByText("Available in Phase 8")).toBeVisible();
-    const content = screen.getByLabelText(/MCP — coming in Phase 8/i);
-    expect(within(content).queryAllByRole("switch")).toHaveLength(0);
-    expect(within(content).queryAllByRole("textbox")).toHaveLength(0);
+    expect(await screen.findByText("MCP Servers")).toBeVisible();
   });
 
   it("applies light theme immediately and invokes saveSettings persistence", async () => {

@@ -1272,3 +1272,162 @@ export interface ExtractedPageData {
   form_fields: ExtractedFormField[];
   fetched_at: string;
 }
+
+// ── Phase 8: Ecosystem (MCP, Skills, APIs) & Dev Environment ──────────────────
+
+export interface McpServerRecord {
+  id: string;
+  name: string;
+  transport: "stdio" | "streamable_http" | "sse" | string;
+  command: string | null;
+  args: string[];
+  url: string | null;
+  has_auth_secret: boolean;
+  enabled: boolean;
+  health_status: string;
+  last_error: string | null;
+  last_connected_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateMcpServerInput {
+  name: string;
+  transport: "stdio" | "streamable_http" | "sse";
+  command: string | null;
+  args: string[];
+  url: string | null;
+  auth_token: string | null;
+}
+
+export interface McpToolRecord {
+  server_id: string;
+  tool_name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+  requires_approval: boolean;
+  discovered_at: string;
+}
+
+export interface McpLogRecord {
+  id: string;
+  server_id: string;
+  direction: string;
+  level: string;
+  redacted_payload: string;
+  latency_ms: number | null;
+  status: string;
+  created_at: string;
+}
+
+export interface McpCallResult {
+  server_id: string;
+  tool_name: string;
+  latency_ms: number;
+  raw_result: Record<string, unknown>;
+  framed_output: string;
+}
+
+export interface SkillRecord {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  version: string;
+  author: string;
+  source_type: string;
+  source_uri: string;
+  install_rel_path: string;
+  declared_permissions: string[];
+  trust_status: "unreviewed" | "reviewed" | "blocked" | string;
+  enabled: boolean;
+  content_preview: string;
+  updated_at: string;
+  installed_at: string;
+}
+
+export interface AuthorSkillInput {
+  slug: string;
+  name: string;
+  description: string;
+  author: string;
+  body_markdown: string;
+  declared_permissions: string[];
+}
+
+export interface IntegrationRecord {
+  id: string;
+  kind: string;
+  name: string;
+  base_url: string;
+  auth_type: string;
+  has_secret: boolean;
+  enabled: boolean;
+  health_status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateIntegrationInput {
+  kind: "rest_api" | "openapi" | "webhook" | "external_app";
+  name: string;
+  base_url: string;
+  auth_type: string;
+  api_secret: string | null;
+  openapi_spec_json: string | null;
+}
+
+export interface ApiEndpointRecord {
+  id: string;
+  integration_id: string;
+  name: string;
+  method: string;
+  path: string;
+  mutating: boolean;
+  requires_approval: boolean;
+}
+
+export interface RestCallResult {
+  status_code: number;
+  latency_ms: number;
+  framed_body: string;
+  approval_id: string | null;
+}
+
+export interface DevEnvCapabilities {
+  docker_available: boolean;
+  git_available: boolean;
+  python_available: boolean;
+  node_available: boolean;
+}
+
+export interface DevCommandResult {
+  exit_code: number;
+  stdout: string;
+  stderr: string;
+  duration_ms: number;
+  sandbox_mode: string;
+  approval_id: string | null;
+}
+
+export interface GitStatusReport {
+  branch: string;
+  is_clean: boolean;
+  changed_files: string[];
+  recent_commits: string[];
+}
+
+export interface DevTraceRecord {
+  id: string;
+  run_id: string | null;
+  trace_type: string;
+  span_id: string;
+  label: string;
+  redacted_input_json: Record<string, unknown>;
+  redacted_output_json: Record<string, unknown>;
+  input_tokens: number;
+  output_tokens: number;
+  duration_ms: number;
+  status: string;
+  created_at: string;
+}

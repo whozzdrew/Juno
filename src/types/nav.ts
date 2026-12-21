@@ -170,14 +170,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Skills & MCP",
     group: "Knowledge",
     phase: 8,
-    built: false,
+    built: true,
     summary:
       "SKILL.md manager, MCP STDIO/HTTP tool inspector, external REST/OpenAPI integrations, and sandboxed developer tools.",
-    plannedCapabilities: [
-      "Claude Code-style SKILL.md import (local/Git) marked untrusted until reviewed",
-      "MCP STDIO and Streamable HTTP/SSE clients with Keychain-stored env secrets",
-      "Schema inspector, redacted logs, and approval-gated developer utilities",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "memory",
@@ -299,21 +295,15 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
     id: "mcp",
     label: "MCP",
     phase: 8,
-    built: false,
+    built: true,
     summary: "Manage STDIO and remote Streamable HTTP/SSE MCP servers, environment secret references, and health checks.",
-    plannedCapabilities: [
-      "Tool schema discovery, approval rules, and redacted transport logs",
-    ],
   },
   {
     id: "skills",
     label: "Skills",
     phase: 8,
-    built: false,
+    built: true,
     summary: "Review policies and configurable registry URLs for imported SKILL.md packages.",
-    plannedCapabilities: [
-      "Strict untrusted-by-default review gating before any script execution",
-    ],
   },
   {
     id: "memory",
