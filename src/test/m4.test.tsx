@@ -85,7 +85,7 @@ describe("M4 Agents & Agent Studio", () => {
     });
 
     render(<AgentsView />);
-    expect(await screen.findByText("Agent Studio (1)")).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Agents" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Atlas" })).toBeVisible();
 
     fireEvent.click(screen.getByRole("tab", { name: /Test Sandbox/i }));

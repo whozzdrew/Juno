@@ -20,7 +20,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     hide_to_tray_on_close: true,
   },
   appearance: {
-    theme: "dark",
+    theme: "light",
     sidebar_collapsed: false,
     right_panel_open: false,
     compact_sidebar: false,
@@ -127,7 +127,7 @@ export function resetStoreInternals(settings: AppSettings = DEFAULT_SETTINGS): v
 }
 
 export const useAppStore = create<AppStoreState>((set, get) => ({
-  activeNav: "home",
+  activeNav: "chat",
   activeAgentId: "juno",
   activeSettingsSection: "general",
   commandLauncherOpen: false,

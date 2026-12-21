@@ -84,27 +84,22 @@ export function SettingsView() {
   };
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <nav
-        aria-label="Settings sections"
-        className="liquid-sidebar surface-scroll shrink-0 border-b border-[var(--border-subtle)] p-3 md:w-[236px] md:border-b-0 md:border-r"
-      >
-        <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.09em] text-[var(--text-muted)]">
-          Preferences
-        </p>
-        <ul className="flex flex-row gap-1 overflow-x-auto md:flex-col md:gap-0.5">
+    <div className="mx-auto flex h-full max-w-4xl flex-col px-6 pt-3 pb-8">
+      {/* Horizontal pill tabs — ZERO inner vertical sidebar! */}
+      <nav aria-label="Settings sections" className="shrink-0 pb-4">
+        <ul className="flex flex-wrap gap-1.5">
           {SETTINGS_SECTIONS.map((sec) => {
             const active = sec.id === activeSection;
             return (
-              <li key={sec.id} className="relative shrink-0">
+              <li key={sec.id} className="relative">
                 <button
                   type="button"
                   onClick={() => setActiveSection(sec.id)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex w-full items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-[12.5px] transition-colors",
+                    "relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors",
                     active
-                      ? "font-medium text-[var(--text-primary)]"
+                      ? "text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]",
                   )}
                 >
@@ -112,15 +107,10 @@ export function SettingsView() {
                     <motion.span
                       layoutId="settings-active-pill"
                       transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-0 -z-0 rounded-xl bg-[var(--bg-elevated)] shadow-[0_1px_2px_rgba(0,0,0,0.05),inset_0_1px_0_var(--specular)]"
+                      className="absolute inset-0 -z-0 rounded-full bg-[var(--bg-elevated)]"
                     />
                   )}
-                  <span className="relative z-10 truncate">{sec.label}</span>
-                  {!sec.built && (
-                    <span className="relative z-10 font-mono text-[10px] text-[var(--text-muted)]">
-                      P{sec.phase}
-                    </span>
-                  )}
+                  <span className="relative z-10">{sec.label}</span>
                 </button>
               </li>
             );
@@ -128,8 +118,8 @@ export function SettingsView() {
         </ul>
       </nav>
 
-      <div className="surface-scroll flex-1 p-8">
-        <div className="mx-auto max-w-2xl">{renderContent()}</div>
+      <div className="surface-scroll flex-1 pt-2">
+        <div className="max-w-2xl">{renderContent()}</div>
       </div>
     </div>
   );

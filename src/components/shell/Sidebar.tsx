@@ -2,6 +2,7 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import {
   BarChart3,
+  Bot,
   Brain,
   ChevronDown,
   Folder,
@@ -32,7 +33,7 @@ const PRIMARY_NAV_IDS: NavId[] = ["chat", "agents", "swarms", "workflows", "proj
 const NAV_ICONS: Record<NavId, LucideIcon> = {
   home: Home,
   chat: MessageCircle,
-  agents: Sparkles,
+  agents: Bot,
   swarms: Network,
   chains: GitBranch,
   workflows: Workflow,

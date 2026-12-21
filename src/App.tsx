@@ -7,7 +7,6 @@ import { NotificationDrawer } from "@/components/shell/NotificationDrawer";
 import { PermissionsOnboardingModal } from "@/components/shell/PermissionsOnboardingModal";
 import { RightPanel } from "@/components/shell/RightPanel";
 import { Sidebar } from "@/components/shell/Sidebar";
-import { StatusBar } from "@/components/shell/StatusBar";
 import { TopBar } from "@/components/shell/TopBar";
 import { ComingInPhase } from "@/components/ui/ComingInPhase";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
@@ -16,7 +15,6 @@ import { AnalyticsView } from "@/features/analytics/AnalyticsView";
 import { BrowserView } from "@/features/browser/BrowserView";
 import { CommunicationsView } from "@/features/communications/CommunicationsView";
 import { ComputerView } from "@/features/computer/ComputerView";
-import { HomeView } from "@/features/home/HomeView";
 import { MemoryView } from "@/features/memory/MemoryView";
 import { ProjectsView } from "@/features/projects/ProjectsView";
 import { ResearchView } from "@/features/research/ResearchView";
@@ -140,8 +138,7 @@ export function App() {
   const currentMeta = NAV_ITEMS.find((n) => n.id === activeNav) ?? NAV_ITEMS[0];
 
   const renderMainView = () => {
-    if (activeNav === "home") return <HomeView />;
-    if (activeNav === "chat") return <ChatView />;
+    if (activeNav === "home" || activeNav === "chat") return <ChatView />;
     if (activeNav === "projects") return <ProjectsView />;
     if (activeNav === "agents") return <AgentsView />;
     if (activeNav === "swarms") return <SwarmsView />;
@@ -212,8 +209,6 @@ export function App() {
               </motion.div>
             </ErrorBoundary>
           </main>
-
-          <StatusBar />
         </div>
 
         {rightPanelOpen && <RightPanel />}

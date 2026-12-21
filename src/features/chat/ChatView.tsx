@@ -1,20 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUp,
   Bookmark,
   Copy,
   Download,
   GitFork,
+  History,
   Mic,
+  Paperclip,
   Plus,
   RefreshCw,
   Square,
+  Trash2,
   Volume2,
 } from "lucide-react";
+import { AgentPfp } from "@/components/ui/AgentPfp";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { JunoMark } from "@/components/ui/JunoMark";
-import { ChatSidebar } from "@/features/chat/ChatSidebar";
 import { MarkdownMessage } from "@/features/chat/MarkdownMessage";
 import { ipc, toAppError } from "@/lib/ipc";
 import { useAppStore } from "@/stores/appStore";
@@ -32,9 +35,10 @@ import type { NavId, SettingsSectionId } from "@/types/nav";
 export function ChatView() {
   const setActiveNav = useAppStore((s) => s.setActiveNav);
   const setActiveSettingsSection = useAppStore((s) => s.setActiveSettingsSection);
+  const activeAgentId = useAppStore((s) => s.activeAgentId);
 
   const [conversations, setConversations] = useState<ConversationRecord[]>([]);
-  const [folders, setFolders] = useState<ConversationFolder[]>([]);
+  const [, setFolders] = useState<ConversationFolder[]>([]);
   const [models, setModels] = useState<ModelRecord[]>([]);
   const [slashCommands, setSlashCommands] = useState<SlashCommandMeta[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -47,6 +51,7 @@ export function ChatView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -283,61 +288,137 @@ export function ChatView() {
       ? slashCommands.filter((c) => c.command.startsWith(draft.toLowerCase()))
       : [];
 
-  return (
-    <div className="flex h-full min-h-0">
-      <ChatSidebar
-        conversations={conversations}
-        folders={folders}
-        activeId={activeId}
-        onSelect={setActiveId}
-        onNewChat={() => void handleNewChat()}
-        onDelete={(id) =>
-          void ipc.deleteConversation(id).then(() => {
-            setConversations((prev) => prev.filter((c) => c.id !== id));
-            if (activeId === id) {
-              setActiveId(null);
-              setMessages([]);
-              setAttachments([]);
-            }
-          })
-        }
-        onCreateFolder={(name) =>
-          void ipc.createChatFolder(name).then((f) => setFolders((prev) => [...prev, f]))
-        }
-      />
+  const isPreviewNoBackend = error?.code === "NotInDesktopRuntime";
+  const showEmptyCenterpiece =
+    (messages.length === 0 && !streamingMsgId && !loading && (!error || isPreviewNoBackend));
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Clean Chat header */}
-        <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-6">
-          <div className="flex items-center gap-2 min-w-0">
-            <select
-              aria-label="Model selector"
-              value={selectedModelId}
-              onChange={(e) => setSelectedModelId(e.target.value)}
-              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-elevated)]/70 px-3 py-1 text-xs font-medium text-[var(--text-primary)] max-w-[240px] focus:border-[var(--border-strong)] focus:outline-none"
-            >
-              <option value="">Auto router</option>
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.display_name}
-                </option>
-              ))}
-            </select>
-            {models.length === 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveSettingsSection("ai_providers");
-                  setActiveNav("settings");
-                }}
-                className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                Connect a provider
-              </button>
+  return (
+    <div className="relative flex h-full min-h-0 flex-col bg-[var(--bg-app)]">
+      {/* Minimal top controls: History popover + Model selector (zero inner sidebar!) */}
+      <div className="flex h-11 shrink-0 items-center justify-between gap-3 px-6">
+        <div className="relative flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>History</span>
+            {conversations.length > 0 && (
+              <span className="text-[10.5px] text-[var(--text-muted)]">
+                ({conversations.length})
+              </span>
             )}
-          </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleNewChat()}
+            aria-label="New chat"
+            title="New chat"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
+
+          <AnimatePresence>
+            {historyOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ type: "spring", stiffness: 460, damping: 32 }}
+                className="liquid-glass absolute left-0 top-full z-40 mt-2 w-72 rounded-3xl border border-[var(--border-strong)] p-2.5 shadow-xl"
+              >
+                <div className="flex items-center justify-between px-2 pb-2 text-[11px] font-medium text-[var(--text-muted)]">
+                  <span>Recent conversations</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryOpen(false);
+                      void handleNewChat();
+                    }}
+                    className="text-[var(--text-primary)] hover:underline"
+                  >
+                    + New
+                  </button>
+                </div>
+                {conversations.length === 0 ? (
+                  <p className="px-2 py-5 text-center text-xs text-[var(--text-muted)]">
+                    No conversations yet.
+                  </p>
+                ) : (
+                  <ul className="max-h-64 space-y-0.5 surface-scroll">
+                    {conversations.map((c) => (
+                      <li key={c.id} className="group flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveId(c.id);
+                            setHistoryOpen(false);
+                          }}
+                          className={
+                            c.id === activeId
+                              ? "flex-1 truncate rounded-full bg-[var(--bg-elevated)] px-3 py-1.5 text-left text-xs font-medium text-[var(--text-primary)]"
+                              : "flex-1 truncate rounded-full px-3 py-1.5 text-left text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+                          }
+                        >
+                          {c.title}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete conversation ${c.title}`}
+                          onClick={() =>
+                            void ipc.deleteConversation(c.id).then(() => {
+                              setConversations((prev) => prev.filter((x) => x.id !== c.id));
+                              if (activeId === c.id) {
+                                setActiveId(null);
+                                setMessages([]);
+                                setAttachments([]);
+                              }
+                            })
+                          }
+                          className="hidden group-hover:inline-flex rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--danger)]"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
+        <div className="flex items-center gap-2 min-w-0">
+          <select
+            aria-label="Model selector"
+            value={selectedModelId}
+            onChange={(e) => setSelectedModelId(e.target.value)}
+            className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] max-w-[200px] focus:outline-none"
+          >
+            <option value="">Auto router</option>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.display_name}
+              </option>
+            ))}
+          </select>
+          {models.length === 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setActiveSettingsSection("ai_providers");
+                setActiveNav("settings");
+              }}
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              Connect provider
+            </button>
+          )}
           {activeId && (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => void handleExport("md")}
@@ -356,23 +437,27 @@ export function ChatView() {
             </div>
           )}
         </div>
+      </div>
 
-        {/* Message stream */}
-        <div className="surface-scroll flex-1 px-6 py-6">
-          <AsyncView state={loading ? "loading" : error ? "error" : "ready"} error={error} onRetry={() => void loadBootstrap()}>
-            {messages.length === 0 && !streamingMsgId ? (
-              <div className="mx-auto flex max-w-lg flex-col items-center py-16 text-center">
-                <JunoMark size="md" variant="badge" />
-                <h2 className="mt-4 text-base font-semibold text-[var(--text-primary)]">
-                  Start a real conversation
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  Connect an API provider or local Ollama instance in Settings → AI Providers. Type{" "}
-                  <span className="font-mono">/</span> to inspect available slash commands.
-                </p>
-              </div>
-            ) : (
-              <div className="mx-auto max-w-2xl space-y-4">
+      {/* Message stream / Centered Talk. Think. Ship. canvas */}
+      <div className="surface-scroll flex flex-1 flex-col px-6 py-4">
+        {showEmptyCenterpiece ? (
+          <div className="m-auto flex max-w-md flex-col items-center text-center py-10">
+            <AgentPfp agentKey={activeAgentId} size="lg" className="h-24 w-24" />
+            <h2 className="mt-4 text-3xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-[34px]">
+              Talk. Think. <span className="text-[var(--text-muted)]">Ship.</span>
+            </h2>
+            <p className="mt-2 text-[14px] text-[var(--text-secondary)]">
+              Your local-first AI assistant, powered by Juno.
+            </p>
+          </div>
+        ) : (
+          <AsyncView
+            state={loading ? "loading" : error && !isPreviewNoBackend ? "error" : "ready"}
+            error={error}
+            onRetry={() => void loadBootstrap()}
+          >
+            <div className="mx-auto w-full max-w-2xl space-y-4 py-4">
                 {messages.map((m) => (
                   <motion.article
                     key={m.id}
@@ -504,124 +589,123 @@ export function ChatView() {
                     animate={{ opacity: 1, y: 0 }}
                     className="flex items-start gap-2.5 max-w-[88%]"
                   >
-                    <JunoMark size="sm" variant="badge" />
+                    <JunoMark size="sm" variant="ghost" />
                     <div className="min-w-0 flex-1 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3">
                       <MarkdownMessage content={streamingText || "Streaming…"} />
                     </div>
                   </motion.article>
                 )}
               </div>
-            )}
           </AsyncView>
-        </div>
+        )}
+      </div>
 
-        {/* Floating Liquid Glass Pill Composer (Grokbot-style) */}
-        <div className="bg-[var(--bg-app)] px-5 pb-4 pt-2">
-          <div className="mx-auto max-w-2xl space-y-2">
-            {slashMatches.length > 0 && (
-              <div className="liquid-glass rounded-2xl border border-[var(--border-strong)] p-1.5 max-h-44 surface-scroll">
-                {slashMatches.map((cmd) => (
-                  <button
-                    key={cmd.command}
-                    type="button"
-                    onClick={() => setDraft(`${cmd.command} `)}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
-                  >
-                    <span className="font-mono text-[var(--text-primary)]">{cmd.command}</span>
-                    <span className="text-[11px] text-[var(--text-muted)]">
-                      {cmd.active_now ? cmd.description : `Phase ${cmd.phase}`}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 px-2">
-                {attachments.map((att) => (
-                  <span
-                    key={att.id}
-                    className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
-                  >
-                    {att.filename}
+      {/* Centered Floating Pill Composer (exact match to mockup!) */}
+      <div className="bg-[var(--bg-app)] px-6 pb-7 pt-2">
+        <div className="mx-auto max-w-2xl space-y-2">
+          {slashMatches.length > 0 && (
+            <div className="liquid-glass rounded-2xl border border-[var(--border-strong)] p-1.5 max-h-44 surface-scroll">
+              {slashMatches.map((cmd) => (
+                <button
+                  key={cmd.command}
+                  type="button"
+                  onClick={() => setDraft(`${cmd.command} `)}
+                  className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs hover:bg-[var(--bg-hover)]"
+                >
+                  <span className="font-mono text-[var(--text-primary)]">{cmd.command}</span>
+                  <span className="text-[11px] text-[var(--text-muted)]">
+                    {cmd.active_now ? cmd.description : `Phase ${cmd.phase}`}
                   </span>
-                ))}
-              </div>
-            )}
-            {status && <p className="px-2 text-[11px] text-[var(--text-secondary)]">{status}</p>}
-            <div className="liquid-glass flex items-end gap-2 rounded-[26px] border border-[var(--border-strong)] px-2.5 py-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) void handleUpload(file);
-                  e.target.value = "";
-                }}
-              />
-              <button
-                type="button"
-                aria-label="Attach file"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
-              <textarea
-                rows={1}
-                aria-label="Chat message"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void handleSend();
-                  }
-                }}
-                placeholder="Message Juno…"
-                className="max-h-40 flex-1 resize-none bg-transparent py-1.5 text-[13.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
-              />
-              <button
-                type="button"
-                aria-label="Voice dictation"
-                title="Dictate with microphone"
-                onClick={() =>
-                  void ipc
-                    .captureAndTranscribeVoice("ptt_toggle", activeId, 30)
-                    .then((session) => {
-                      if (session.transcript) {
-                        setDraft((prev) =>
-                          prev ? `${prev} ${session.transcript}` : (session.transcript ?? ""),
-                        );
-                      }
-                    })
-                    .catch((err) => setStatus(toAppError(err).message))
-                }
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
-              >
-                <Mic className="h-4 w-4" />
-              </button>
-              {streamingMsgId ? (
-                <button
-                  type="button"
-                  aria-label="Stop generation"
-                  onClick={handleStop}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger)] text-white shadow-sm"
-                >
-                  <Square className="h-3.5 w-3.5" />
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  aria-label="Send message"
-                  onClick={() => void handleSend()}
-                  disabled={!draft.trim()}
-                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm transition-transform hover:scale-105 disabled:opacity-35"
-                >
-                  <ArrowUp className="h-4 w-4" />
-                </button>
-              )}
+              ))}
             </div>
+          )}
+          {attachments.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-2">
+              {attachments.map((att) => (
+                <span
+                  key={att.id}
+                  className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
+                >
+                  {att.filename}
+                </span>
+              ))}
+            </div>
+          )}
+          {status && <p className="px-3 text-[11px] text-[var(--text-secondary)]">{status}</p>}
+          <div className="flex items-end gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 shadow-[0_4px_20px_rgba(0,0,0,0.04)] focus-within:border-[var(--ring)] transition-colors">
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void handleUpload(file);
+                e.target.value = "";
+              }}
+            />
+            <button
+              type="button"
+              aria-label="Attach file"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Paperclip className="h-4 w-4" />
+            </button>
+            <textarea
+              rows={1}
+              aria-label="Chat message"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleSend();
+                }
+              }}
+              placeholder="Ask Juno anything..."
+              className="max-h-40 flex-1 resize-none bg-transparent py-1.5 text-[14px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+            />
+            <button
+              type="button"
+              aria-label="Voice dictation"
+              title="Dictate with microphone"
+              onClick={() =>
+                void ipc
+                  .captureAndTranscribeVoice("ptt_toggle", activeId, 30)
+                  .then((session) => {
+                    if (session.transcript) {
+                      setDraft((prev) =>
+                        prev ? `${prev} ${session.transcript}` : (session.transcript ?? ""),
+                      );
+                    }
+                  })
+                  .catch((err) => setStatus(toAppError(err).message))
+              }
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] transition-colors"
+            >
+              <Mic className="h-4 w-4" />
+            </button>
+            {streamingMsgId ? (
+              <button
+                type="button"
+                aria-label="Stop generation"
+                onClick={handleStop}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--danger)] text-white shadow-sm"
+              >
+                <Square className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                aria-label="Send message"
+                onClick={() => void handleSend()}
+                disabled={!draft.trim()}
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--accent-ink)] shadow-sm transition-transform hover:scale-105 disabled:opacity-35"
+              >
+                <ArrowUp className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
       </div>

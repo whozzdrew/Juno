@@ -343,60 +343,63 @@ export function AgentsView() {
   });
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      {/* Left Agent Directory */}
-      <aside
+    <div className="mx-auto flex h-full max-w-5xl flex-col px-6 pt-3 pb-6">
+      {/* Top Horizontal Agent Ribbon (zero inner vertical sidebar!) */}
+      <div
         aria-label="Agent directory"
-        className="surface-scroll flex w-full shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] md:w-[270px] md:border-b-0 md:border-r"
+        className="shrink-0 space-y-3 pb-4 border-b border-[var(--border-subtle)]"
       >
-        <div className="space-y-2 border-b border-[var(--border-subtle)] p-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-              Agent Studio ({agents.length})
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
+              Agents
             </h2>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => importInputRef.current?.click()}
-                title="Import sanitized agent JSON"
-                aria-label="Import agent"
-                className="rounded-lg border border-[var(--border-strong)] p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                <Upload className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCreate()}
-                className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-2.5 py-1 text-xs font-medium text-[var(--accent-ink)]"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                New
-              </button>
-            </div>
+            <span className="rounded-full bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+              {agents.length}
+            </span>
           </div>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter agents…"
-            aria-label="Filter agents"
-            className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          />
-          <input
-            ref={importInputRef}
-            type="file"
-            accept="application/json"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleImportFile(f);
-              e.target.value = "";
-            }}
-          />
+          <div className="flex items-center gap-2">
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter agents…"
+              aria-label="Filter agents"
+              className="w-44 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+              title="Import sanitized agent JSON"
+              aria-label="Import agent"
+              className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+            >
+              <Upload className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleCreate()}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-xs font-medium text-[var(--accent-ink)] hover:opacity-90"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleImportFile(f);
+                e.target.value = "";
+              }}
+            />
+          </div>
         </div>
 
         <AsyncView state={loading ? "loading" : error ? "error" : "ready"} error={error}>
-          <ul className="space-y-1 p-2">
+          <ul className="flex flex-wrap gap-2">
             {filtered.map((a) => {
               const active = a.id === selectedId;
               return (
@@ -404,10 +407,10 @@ export function AgentsView() {
                   <button
                     type="button"
                     onClick={() => selectAgent(a)}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                    className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-left transition-all ${
                       active
-                        ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                        ? "border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     <AgentAvatar
@@ -416,27 +419,22 @@ export function AgentsView() {
                       presence={a.presence_state}
                       size="sm"
                     />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate text-xs font-medium text-[var(--text-primary)]">
-                          {a.name}
-                        </span>
-                        <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                          v{a.current_version}
-                        </span>
-                      </div>
-                      <p className="truncate text-[11px] text-[var(--text-muted)]">{a.role}</p>
-                    </div>
+                    <span className="text-xs font-medium text-[var(--text-primary)]">
+                      {a.name}
+                    </span>
+                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                      v{a.current_version}
+                    </span>
                   </button>
                 </li>
               );
             })}
           </ul>
         </AsyncView>
-      </aside>
+      </div>
 
-      {/* Right Studio Workspace */}
-      <section className="surface-scroll min-w-0 flex-1 p-5">
+      {/* Studio Workspace */}
+      <section className="surface-scroll min-w-0 flex-1 pt-5">
         {!selected || !draft ? (
           <div className="flex h-full items-center justify-center text-xs text-[var(--text-secondary)]">
             Select an agent or create a new one to configure its persona, avatar, tools, and limits.

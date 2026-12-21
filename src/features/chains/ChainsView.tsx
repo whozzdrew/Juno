@@ -216,9 +216,9 @@ export function ChainsView() {
   };
 
   return (
-    <div className="flex h-full flex-col lg:flex-row">
-      {/* Left Palette & Saved Chains */}
-      <aside className="surface-scroll w-full shrink-0 space-y-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 lg:w-[270px] lg:border-b-0 lg:border-r">
+    <div className="flex h-full flex-col">
+      {/* Top Compact Chains & Node Palette Bar (zero inner vertical sidebar!) */}
+      <div className="shrink-0 space-y-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-app)] px-6 py-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
             Chains ({chains.length})
@@ -283,7 +283,7 @@ export function ChainsView() {
             </div>
           </div>
         </AsyncView>
-      </aside>
+      </div>
 
       {/* Center Canvas & Toolbar */}
       <div className="flex min-w-0 flex-1 flex-col">

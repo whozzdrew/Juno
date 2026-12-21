@@ -124,14 +124,10 @@ describe("M1 Iteration 2 remediation regressions", () => {
     });
   });
 
-  it("renders em-dash KPIs across Analytics, RightPanel, and StatusBar when disconnected", async () => {
+  it("renders honest disconnected state across RightPanel and Analytics when outside Tauri", async () => {
     render(<App />);
 
-    expect(await screen.findByText("Browser preview (no backend)")).toBeVisible();
     expect(screen.queryByText("Read from SQLite")).not.toBeInTheDocument();
-    expect(screen.getByText("— active jobs")).toBeVisible();
-    expect(screen.getByText("— pending approvals")).toBeVisible();
-    expect(screen.getByText("— providers")).toBeVisible();
 
     act(() => {
       useAppStore.setState((s) => ({
@@ -143,8 +139,9 @@ describe("M1 Iteration 2 remediation regressions", () => {
     });
     expect(await screen.findByText("Waiting for desktop backend connection.")).toBeVisible();
 
-    const nav = screen.getByRole("navigation", { name: /primary navigation/i });
-    fireEvent.click(within(nav).getByRole("button", { name: /^Analytics/i }));
+    act(() => {
+      useAppStore.getState().setActiveNav("analytics");
+    });
     expect(await screen.findByRole("alert")).toBeVisible();
     expect(screen.queryByText("$0.0000")).not.toBeInTheDocument();
   });
