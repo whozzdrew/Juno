@@ -89,6 +89,9 @@ pub fn run() {
                 logging: log_controller,
             });
 
+            // Start native macOS Fn/Globe push-to-talk listener (CGEventTap).
+            commands::voice::spawn_fn_ptt_bridge(app.handle().clone());
+
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -199,6 +202,9 @@ pub fn run() {
             commands::voice::capture_and_transcribe_voice,
             commands::voice::speak_tts_text,
             commands::voice::preview_tts_voice,
+            commands::voice::get_kokoro_model_status,
+            commands::voice::download_kokoro_tts_model,
+            commands::voice::delete_kokoro_tts_model,
             commands::agents::list_builtin_agent_tools,
             commands::agents::get_agent_defaults,
             commands::agents::save_agent_defaults,

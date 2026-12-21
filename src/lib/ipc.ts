@@ -50,7 +50,10 @@ import type {
   UpdateProjectInput,
   UpdateProviderInput,
   VoiceDescriptor,
+  KokoroDownloadProgress,
+  KokoroModelStatus,
   VoiceLevelFrame,
+  VoiceTranscriptPayload,
   VoiceSessionRecord,
   VoiceSettings,
   AgentDefaultsSettings,
@@ -390,6 +393,9 @@ export const ipc = {
     call<void>("speak_tts_text", { text, voiceIdOverride: voiceIdOverride ?? null }),
   previewTtsVoice: (voiceId?: string | null) =>
     call<void>("preview_tts_voice", { voiceId: voiceId ?? null }),
+  getKokoroModelStatus: () => call<KokoroModelStatus>("get_kokoro_model_status"),
+  downloadKokoroTtsModel: () => call<KokoroModelStatus>("download_kokoro_tts_model"),
+  deleteKokoroTtsModel: () => call<KokoroModelStatus>("delete_kokoro_tts_model"),
 
   // ── Phase 4: Agents & Agent Studio ────────────────────────────────────────
   listBuiltinAgentTools: () => call<BuiltinToolMeta[]>("list_builtin_agent_tools"),
@@ -691,6 +697,24 @@ export const ipc = {
       return () => undefined;
     }
     return listen<VoiceLevelFrame>("juno://voice-level", (ev) => handler(ev.payload));
+  },
+  subscribeVoiceTranscripts: async (
+    handler: (payload: VoiceTranscriptPayload) => void,
+  ): Promise<UnlistenFn> => {
+    if (!isTauriRuntime()) {
+      return () => undefined;
+    }
+    return listen<VoiceTranscriptPayload>("juno://voice-transcript", (ev) => handler(ev.payload));
+  },
+  subscribeKokoroProgress: async (
+    handler: (progress: KokoroDownloadProgress) => void,
+  ): Promise<UnlistenFn> => {
+    if (!isTauriRuntime()) {
+      return () => undefined;
+    }
+    return listen<KokoroDownloadProgress>("juno://kokoro-download-progress", (ev) =>
+      handler(ev.payload),
+    );
   },
 
   subscribeDomainEvents: async (

@@ -1,19 +1,341 @@
+use crate::platform::voice::PttHardwareEvent;
 use crate::state::AppState;
+use juno_core::JunoCore;
 use juno_core::error::AppError;
 use juno_core::providers::ProviderKind;
 use juno_core::voice::{
-    AudioDeviceInfo, SttEngineKind, TtsEngineKind, VoiceDescriptor, VoiceLevelFrame,
-    VoicePillState, VoiceSessionRecord, VoiceSettings, encode_pcm_wav_16bit,
-    providers as voice_providers, select_default_feminine_voice,
+    AudioDeviceInfo, KokoroModelStatus, PttMode, SttEngineKind, TtsEngineKind, VoiceDescriptor,
+    VoiceLevelFrame, VoicePillState, VoiceSessionRecord, VoiceSettings, delete_kokoro_model,
+    download_kokoro_model, encode_pcm_wav_16bit, inspect_kokoro_status, kokoro_voice_descriptors,
+    providers as voice_providers, select_default_feminine_voice, synthesize_kokoro_wav,
 };
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 
 pub const VOICE_LEVEL_EVENT: &str = "juno://voice-level";
+pub const VOICE_TRANSCRIPT_EVENT: &str = "juno://voice-transcript";
+pub const KOKORO_PROGRESS_EVENT: &str = "juno://kokoro-download-progress";
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct VoiceTranscriptPayload {
+    pub session_id: String,
+    pub transcript: String,
+}
 
 fn emit_level(app: &AppHandle, frame: VoiceLevelFrame) {
     let _ = app.emit(VOICE_LEVEL_EVENT, &frame);
+}
+
+struct ActivePttCapture {
+    stop_token: CancellationToken,
+    aborted: Arc<AtomicBool>,
+}
+
+/// Wires the native macOS `CGEventTap` Fn/Globe listener to live Voice Pill + microphone capture.
+/// Consumes bare Fn/Globe transitions when enabled so macOS does not open the Emoji picker.
+pub fn spawn_fn_ptt_bridge(app: AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let core = state.core.clone();
+    let voice_hw = state.voice_hw.clone();
+    let active: Arc<Mutex<Option<ActivePttCapture>>> = Arc::new(Mutex::new(None));
+
+    let core_pred = core.clone();
+    let should_intercept = Arc::new(move || {
+        core_pred
+            .voice
+            .load_settings()
+            .map(|s| s.ptt_enabled && s.use_fn_key)
+            .unwrap_or(false)
+    });
+
+    let app_for_cb = app.clone();
+    let active_for_cb = active.clone();
+    let on_event = Arc::new(move |ev: PttHardwareEvent| match ev {
+        PttHardwareEvent::FnDown => {
+            let Some(st) = app_for_cb.try_state::<AppState>() else {
+                return;
+            };
+            let settings = match st.core.voice.load_settings() {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            if !settings.ptt_enabled || !settings.use_fn_key {
+                return;
+            }
+
+            if let Ok(mut guard) = active_for_cb.lock() {
+                if let Some(existing) = guard.as_ref() {
+                    if settings.ptt_mode == PttMode::Toggle {
+                        // Second press in toggle mode finishes recording and triggers transcription.
+                        existing.stop_token.cancel();
+                    }
+                    return;
+                }
+
+                // Start a new capture session.
+                let stop_token = CancellationToken::new();
+                let aborted = Arc::new(AtomicBool::new(false));
+                *guard = Some(ActivePttCapture {
+                    stop_token: stop_token.clone(),
+                    aborted: aborted.clone(),
+                });
+                drop(guard);
+
+                let app_run = app_for_cb.clone();
+                let active_run = active_for_cb.clone();
+                tauri::async_runtime::spawn(async move {
+                    run_ptt_capture_and_transcribe(app_run, stop_token, aborted).await;
+                    if let Ok(mut g) = active_run.lock() {
+                        *g = None;
+                    }
+                });
+            }
+        }
+        PttHardwareEvent::FnUp => {
+            let Some(st) = app_for_cb.try_state::<AppState>() else {
+                return;
+            };
+            let mode = st
+                .core
+                .voice
+                .load_settings()
+                .map(|s| s.ptt_mode)
+                .unwrap_or(PttMode::Hold);
+            if mode == PttMode::Hold
+                && let Ok(guard) = active_for_cb.lock()
+                && let Some(existing) = guard.as_ref()
+            {
+                existing.stop_token.cancel();
+            }
+        }
+        PttHardwareEvent::EscapeCancel => {
+            if let Ok(guard) = active_for_cb.lock()
+                && let Some(existing) = guard.as_ref()
+            {
+                existing.aborted.store(true, Ordering::Release);
+                existing.stop_token.cancel();
+            }
+            if let Some(st) = app_for_cb.try_state::<AppState>() {
+                if let Ok(tok) = st.tts_cancel.read() {
+                    tok.cancel();
+                }
+                st.core.voice.cancel_active();
+            }
+            emit_level(&app_for_cb, VoiceLevelFrame::idle());
+        }
+    });
+
+    voice_hw.start_fn_ptt_listener(should_intercept, on_event);
+}
+
+async fn run_ptt_capture_and_transcribe(
+    app: AppHandle,
+    stop_token: CancellationToken,
+    aborted: Arc<AtomicBool>,
+) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+
+    // Barge-in: stop any playing TTS immediately.
+    if let Ok(tok) = state.tts_cancel.read() {
+        tok.cancel();
+    }
+
+    let settings = match state.core.voice.load_settings() {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+
+    let (session, session_cancel) = match state.core.voice.start_session("ptt", None, true) {
+        Ok(pair) => pair,
+        Err(_) => return,
+    };
+
+    // Link session cancellation (e.g. Escape / cancel_voice_session) to stop_token.
+    let stop_linked = stop_token.clone();
+    let aborted_linked = aborted.clone();
+    tauri::async_runtime::spawn(async move {
+        session_cancel.cancelled().await;
+        aborted_linked.store(true, Ordering::Release);
+        stop_linked.cancel();
+    });
+
+    if let Some(win) = app.get_webview_window("voice-pill") {
+        let _ = win.show();
+    }
+    emit_level(
+        &app,
+        VoiceLevelFrame {
+            state: VoicePillState::Listening,
+            source: "mic".to_owned(),
+            rms: 0.0,
+            peak: 0.0,
+            bands: [0.0; 10],
+            partial_transcript: None,
+            error_message: None,
+        },
+    );
+
+    let hw = state.voice_hw.clone();
+    let app_cb = app.clone();
+    let input_dev = settings.input_device_id.clone();
+    let capture_res = tauri::async_runtime::spawn_blocking(move || {
+        hw.capture_microphone(
+            input_dev.as_deref(),
+            None,
+            60,
+            stop_token,
+            Arc::new(move |frame| emit_level(&app_cb, frame)),
+        )
+    })
+    .await;
+
+    if aborted.load(Ordering::Acquire) {
+        let _ = state
+            .core
+            .voice
+            .finish_session(&session.id, "cancelled", None, None);
+        emit_level(&app, VoiceLevelFrame::idle());
+        return;
+    }
+
+    let captured = match capture_res {
+        Ok(Ok(c)) => c,
+        Ok(Err(err)) => {
+            let _ = state
+                .core
+                .voice
+                .finish_session(&session.id, "error", None, Some(&err.message));
+            emit_level(
+                &app,
+                VoiceLevelFrame {
+                    state: VoicePillState::Error,
+                    source: "none".to_owned(),
+                    rms: 0.0,
+                    peak: 0.0,
+                    bands: [0.0; 10],
+                    partial_transcript: None,
+                    error_message: Some(err.message),
+                },
+            );
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            emit_level(&app, VoiceLevelFrame::idle());
+            return;
+        }
+        Err(_) => {
+            emit_level(&app, VoiceLevelFrame::idle());
+            return;
+        }
+    };
+
+    if captured.samples.len() < (captured.sample_rate as usize / 6) {
+        // Very brief accidental tap (<160ms) — return smoothly to idle without an error.
+        let _ = state
+            .core
+            .voice
+            .finish_session(&session.id, "cancelled", None, None);
+        emit_level(&app, VoiceLevelFrame::idle());
+        return;
+    }
+
+    state.core.voice.set_state(VoicePillState::Processing);
+    emit_level(
+        &app,
+        VoiceLevelFrame {
+            state: VoicePillState::Processing,
+            source: "none".to_owned(),
+            rms: 0.0,
+            peak: 0.0,
+            bands: [0.0; 10],
+            partial_transcript: None,
+            error_message: None,
+        },
+    );
+
+    let wav_bytes = encode_pcm_wav_16bit(&captured.samples, captured.sample_rate);
+    let transcript_res = match settings.stt_engine {
+        SttEngineKind::CloudOpenai | SttEngineKind::LocalWhisper => {
+            match resolve_stt_endpoint_core(&state.core, &settings) {
+                Ok((base_url, api_key)) => {
+                    voice_providers::transcribe_openai_compatible(
+                        &base_url,
+                        &settings.stt_model,
+                        Some(&settings.stt_language),
+                        api_key.as_ref(),
+                        wav_bytes,
+                        &state.core.redactor,
+                    )
+                    .await
+                }
+                Err(e) => Err(e),
+            }
+        }
+        SttEngineKind::AppleSpeech => Err(AppError::unsupported_platform(
+            "Configure OpenAI Whisper or a local whisper.cpp HTTP endpoint in Settings → Voice.",
+        )),
+    };
+
+    match transcript_res {
+        Ok(tr) if !tr.text.is_empty() => {
+            let _ = state
+                .core
+                .voice
+                .finish_session(&session.id, "completed", Some(&tr.text), None);
+            emit_level(
+                &app,
+                VoiceLevelFrame {
+                    state: VoicePillState::Completed,
+                    source: "none".to_owned(),
+                    rms: 0.0,
+                    peak: 0.0,
+                    bands: [0.0; 10],
+                    partial_transcript: Some(tr.text.clone()),
+                    error_message: None,
+                },
+            );
+            let _ = app.emit(
+                VOICE_TRANSCRIPT_EVENT,
+                &VoiceTranscriptPayload {
+                    session_id: session.id,
+                    transcript: tr.text,
+                },
+            );
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+            emit_level(&app, VoiceLevelFrame::idle());
+        }
+        Ok(_) => {
+            let _ = state
+                .core
+                .voice
+                .finish_session(&session.id, "completed", Some(""), None);
+            emit_level(&app, VoiceLevelFrame::idle());
+        }
+        Err(err) => {
+            let _ = state
+                .core
+                .voice
+                .finish_session(&session.id, "error", None, Some(&err.message));
+            emit_level(
+                &app,
+                VoiceLevelFrame {
+                    state: VoicePillState::Error,
+                    source: "none".to_owned(),
+                    rms: 0.0,
+                    peak: 0.0,
+                    bands: [0.0; 10],
+                    partial_transcript: None,
+                    error_message: Some(err.message),
+                },
+            );
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+            emit_level(&app, VoiceLevelFrame::idle());
+        }
+    }
 }
 
 #[tauri::command]
@@ -50,6 +372,8 @@ pub async fn list_tts_voices(state: State<'_, AppState>) -> Result<Vec<VoiceDesc
     let hw = state.voice_hw.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let mut voices = hw.list_system_voices()?;
+        // Include Kokoro-82M local neural voices (https://huggingface.co/hexgrad/Kokoro-82M).
+        voices.extend(kokoro_voice_descriptors());
         // Also expose standard OpenAI neural feminine voices when CloudOpenai TTS is chosen.
         voices.push(VoiceDescriptor {
             voice_id: "nova".to_owned(),
@@ -353,6 +677,21 @@ pub async fn speak_tts_text(
             .await
             .map_err(|e| AppError::internal(format!("TTS task join error: {e}")))?
         }
+        TtsEngineKind::LocalKokoro => {
+            let app_root = state.core.files.root().to_path_buf();
+            let chosen = voice_id.unwrap_or_else(|| "af_heart".to_owned());
+            let wav = tauri::async_runtime::spawn_blocking(move || {
+                synthesize_kokoro_wav(&app_root, &text, Some(&chosen), speed)
+            })
+            .await
+            .map_err(|e| AppError::internal(format!("Kokoro TTS task join error: {e}")))??;
+            let hw = state.voice_hw.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                hw.play_wav_bytes(&wav, volume, output_dev.as_deref(), cancel, on_level)
+            })
+            .await
+            .map_err(|e| AppError::internal(format!("Playback task join error: {e}")))?
+        }
         TtsEngineKind::CloudOpenai | TtsEngineKind::CustomHttp => {
             let (base_url, api_key) = resolve_tts_endpoint(&state, &settings)?;
             let chosen = voice_id.unwrap_or_else(|| "nova".to_owned());
@@ -386,13 +725,18 @@ pub async fn preview_tts_voice(
     state: State<'_, AppState>,
     voice_id: Option<String>,
 ) -> Result<(), AppError> {
+    let settings = state.core.voice.load_settings()?;
     let chosen = match voice_id {
         Some(v) if !v.trim().is_empty() => Some(v),
-        _ => state
-            .voice_hw
-            .list_system_voices()
-            .ok()
-            .and_then(|vs| select_default_feminine_voice(&vs).map(|v| v.voice_id.clone())),
+        _ => match settings.tts_engine {
+            TtsEngineKind::LocalKokoro => Some("af_heart".to_owned()),
+            TtsEngineKind::CloudOpenai | TtsEngineKind::CustomHttp => Some("nova".to_owned()),
+            TtsEngineKind::MacosSystem => state
+                .voice_hw
+                .list_system_voices()
+                .ok()
+                .and_then(|vs| select_default_feminine_voice(&vs).map(|v| v.voice_id.clone())),
+        },
     };
     speak_tts_text(
         app,
@@ -403,17 +747,58 @@ pub async fn preview_tts_voice(
     .await
 }
 
+#[tauri::command]
+pub async fn get_kokoro_model_status(
+    state: State<'_, AppState>,
+) -> Result<KokoroModelStatus, AppError> {
+    let root = state.core.files.root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || Ok(inspect_kokoro_status(&root)))
+        .await
+        .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
+}
+
+#[tauri::command]
+pub async fn download_kokoro_tts_model(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<KokoroModelStatus, AppError> {
+    let root = state.core.files.root().to_path_buf();
+    let app_cb = app.clone();
+    let cancel = CancellationToken::new();
+    download_kokoro_model(&root, cancel, move |progress| {
+        let _ = app_cb.emit(KOKORO_PROGRESS_EVENT, &progress);
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn delete_kokoro_tts_model(
+    state: State<'_, AppState>,
+) -> Result<KokoroModelStatus, AppError> {
+    let root = state.core.files.root().to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || delete_kokoro_model(&root))
+        .await
+        .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
+}
+
 fn resolve_stt_endpoint(
     state: &State<'_, AppState>,
+    settings: &VoiceSettings,
+) -> Result<(String, Option<secrecy::SecretString>), AppError> {
+    resolve_stt_endpoint_core(&state.core, settings)
+}
+
+fn resolve_stt_endpoint_core(
+    core: &JunoCore,
     settings: &VoiceSettings,
 ) -> Result<(String, Option<secrecy::SecretString>), AppError> {
     if let Some(ref custom) = settings.stt_base_url
         && !custom.trim().is_empty()
     {
-        state.core.providers.enforce_network_policy(custom)?;
+        core.providers.enforce_network_policy(custom)?;
         return Ok((custom.trim().to_owned(), None));
     }
-    let providers = state.core.providers.list_providers()?;
+    let providers = core.providers.list_providers()?;
     if let Some(p) = providers
         .iter()
         .find(|p| p.enabled && matches!(p.kind, ProviderKind::Openai | ProviderKind::CustomOpenai))
@@ -422,8 +807,8 @@ fn resolve_stt_endpoint(
             .base_url
             .clone()
             .unwrap_or_else(|| p.kind.default_base_url().to_owned());
-        state.core.providers.enforce_network_policy(&base)?;
-        let key = state.core.providers.load_api_key(p)?;
+        core.providers.enforce_network_policy(&base)?;
+        let key = core.providers.load_api_key(p)?;
         return Ok((base, key));
     }
     Err(AppError::provider_not_configured(

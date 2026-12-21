@@ -1,19 +1,148 @@
-use crate::platform::voice::{CapturedAudio, LevelCallback, VoiceHardware};
+use crate::platform::voice::{
+    CapturedAudio, LevelCallback, PttEnabledPredicate, PttEventCallback, PttHardwareEvent,
+    VoiceHardware,
+};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use juno_core::error::{AppError, AppResult};
 use juno_core::voice::{
     AudioDeviceInfo, EnergyVad, TtsEngineKind, VadTransition, VoiceDescriptor, VoiceLevelFrame,
     VoicePillState, analyze_pcm_frame, select_default_feminine_voice,
 };
+use std::ffi::c_void;
 use std::io::Cursor;
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
+type CGEventTapProxy = *mut c_void;
+type CGEventRef = *mut c_void;
+type CFMachPortRef = *mut c_void;
+type CFRunLoopSourceRef = *mut c_void;
+type CFRunLoopRef = *mut c_void;
+type CFStringRef = *const c_void;
+
+type CGEventTapCallBack =
+    unsafe extern "C" fn(CGEventTapProxy, u32, CGEventRef, *mut c_void) -> CGEventRef;
+
+const K_CG_SESSION_EVENT_TAP: u32 = 1;
+const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
+const K_CG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
+const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
+
+const K_CG_EVENT_KEY_DOWN: u32 = 10;
+const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
+const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
+const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+
+const K_CG_EVENT_FLAG_MASK_SECONDARY_FN: u64 = 0x0080_0000;
+const K_CG_EVENT_FLAG_MASK_OTHER_MODS: u64 = 0x001E_0000; // Shift | Ctrl | Opt | Cmd
+const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
+
+const KEYCODE_FN: i64 = 63;
+const KEYCODE_GLOBE: i64 = 179;
+const KEYCODE_ESCAPE: i64 = 53;
+
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGRequestListenEventAccess() -> bool;
+    fn CGEventTapCreate(
+        tap: u32,
+        place: u32,
+        options: u32,
+        events_of_interest: u64,
+        callback: CGEventTapCallBack,
+        user_info: *mut c_void,
+    ) -> CFMachPortRef;
+    fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+    fn CGEventGetFlags(event: CGEventRef) -> u64;
+    fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    static kCFRunLoopCommonModes: CFStringRef;
+    fn CFMachPortCreateRunLoopSource(
+        allocator: *const c_void,
+        port: CFMachPortRef,
+        order: isize,
+    ) -> CFRunLoopSourceRef;
+    fn CFRunLoopGetCurrent() -> CFRunLoopRef;
+    fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
+    fn CFRunLoopRun();
+}
+
+struct FnTapContext {
+    tap: CFMachPortRef,
+    active_intercept: bool,
+    fn_is_down: AtomicBool,
+    should_intercept: PttEnabledPredicate,
+    on_event: PttEventCallback,
+}
+
+unsafe extern "C" fn fn_event_tap_callback(
+    _proxy: CGEventTapProxy,
+    event_type: u32,
+    event: CGEventRef,
+    user_info: *mut c_void,
+) -> CGEventRef {
+    if user_info.is_null() {
+        return event;
+    }
+    let ctx = unsafe { &*(user_info as *const FnTapContext) };
+
+    if event_type == K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT
+        || event_type == K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT
+    {
+        if !ctx.tap.is_null() {
+            unsafe { CGEventTapEnable(ctx.tap, true) };
+        }
+        return event;
+    }
+
+    if event.is_null() {
+        return event;
+    }
+
+    if event_type == K_CG_EVENT_KEY_DOWN {
+        let keycode = unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
+        if keycode == KEYCODE_ESCAPE {
+            (ctx.on_event)(PttHardwareEvent::EscapeCancel);
+        }
+        return event;
+    }
+
+    if event_type == K_CG_EVENT_FLAGS_CHANGED {
+        let keycode = unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
+        let flags = unsafe { CGEventGetFlags(event) };
+        let is_fn_key = keycode == KEYCODE_FN || keycode == KEYCODE_GLOBE;
+        let other_mods = (flags & K_CG_EVENT_FLAG_MASK_OTHER_MODS) != 0;
+        let fn_flag_set = (flags & K_CG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
+
+        if is_fn_key && !other_mods {
+            let enabled = (ctx.should_intercept)();
+            if enabled {
+                let was_down = ctx.fn_is_down.load(Ordering::Acquire);
+                if fn_flag_set && !was_down {
+                    ctx.fn_is_down.store(true, Ordering::Release);
+                    (ctx.on_event)(PttHardwareEvent::FnDown);
+                } else if !fn_flag_set && was_down {
+                    ctx.fn_is_down.store(false, Ordering::Release);
+                    (ctx.on_event)(PttHardwareEvent::FnUp);
+                }
+                // Consume the bare Fn/Globe event when using an active tap so macOS does not
+                // open the Emoji & Symbols picker (Character Viewer).
+                if ctx.active_intercept {
+                    return std::ptr::null_mut();
+                }
+            } else if ctx.fn_is_down.swap(false, Ordering::AcqRel) {
+                (ctx.on_event)(PttHardwareEvent::FnUp);
+            }
+        }
+    }
+
+    event
 }
 
 const FEMININE_VOICE_HINTS: &[&str] = &[
@@ -558,6 +687,85 @@ impl VoiceHardware for MacosVoiceHardware {
 
     fn request_input_monitoring_permission(&self) -> AppResult<bool> {
         Ok(unsafe { CGRequestListenEventAccess() })
+    }
+
+    fn start_fn_ptt_listener(
+        &self,
+        should_intercept: PttEnabledPredicate,
+        on_event: PttEventCallback,
+    ) {
+        std::thread::Builder::new()
+            .name("juno-macos-fn-tap".to_owned())
+            .spawn(move || {
+                let mask: u64 = (1u64 << K_CG_EVENT_KEY_DOWN) | (1u64 << K_CG_EVENT_FLAGS_CHANGED);
+                loop {
+                    let ctx = Box::new(FnTapContext {
+                        tap: std::ptr::null_mut(),
+                        active_intercept: true,
+                        fn_is_down: AtomicBool::new(false),
+                        should_intercept: should_intercept.clone(),
+                        on_event: on_event.clone(),
+                    });
+                    let ctx_ptr = Box::into_raw(ctx);
+
+                    // Prefer an active event tap (kCGEventTapOptionDefault) so we can consume bare
+                    // Fn/Globe transitions and prevent macOS from opening the Emoji picker.
+                    let mut tap = unsafe {
+                        CGEventTapCreate(
+                            K_CG_SESSION_EVENT_TAP,
+                            K_CG_HEAD_INSERT_EVENT_TAP,
+                            K_CG_EVENT_TAP_OPTION_DEFAULT,
+                            mask,
+                            fn_event_tap_callback,
+                            ctx_ptr as *mut c_void,
+                        )
+                    };
+
+                    if tap.is_null() {
+                        // Fall back to ListenOnly when Accessibility is not yet granted (Input Monitoring only).
+                        unsafe {
+                            (*ctx_ptr).active_intercept = false;
+                        }
+                        tap = unsafe {
+                            CGEventTapCreate(
+                                K_CG_SESSION_EVENT_TAP,
+                                K_CG_HEAD_INSERT_EVENT_TAP,
+                                K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
+                                mask,
+                                fn_event_tap_callback,
+                                ctx_ptr as *mut c_void,
+                            )
+                        };
+                    }
+
+                    if tap.is_null() {
+                        // Neither Accessibility nor Input Monitoring granted yet; reclaim ctx and retry.
+                        unsafe {
+                            drop(Box::from_raw(ctx_ptr));
+                        }
+                        std::thread::sleep(Duration::from_secs(2));
+                        continue;
+                    }
+
+                    unsafe {
+                        (*ctx_ptr).tap = tap;
+                        let source = CFMachPortCreateRunLoopSource(std::ptr::null(), tap, 0);
+                        if !source.is_null() {
+                            let run_loop = CFRunLoopGetCurrent();
+                            CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
+                            CGEventTapEnable(tap, true);
+                            tracing::info!(
+                                active_intercept = (*ctx_ptr).active_intercept,
+                                "macOS Fn/Globe CGEventTap listener attached"
+                            );
+                            CFRunLoopRun();
+                        }
+                        drop(Box::from_raw(ctx_ptr));
+                    }
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            })
+            .ok();
     }
 }
 

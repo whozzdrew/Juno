@@ -141,6 +141,27 @@ export function ChatView() {
     };
   }, [activeId]);
 
+  const handleSendRef = useRef<(overrideContent?: string, regenerate?: boolean) => Promise<void>>(
+    async () => undefined,
+  );
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void ipc
+      .subscribeVoiceTranscripts((payload) => {
+        const text = payload.transcript.trim();
+        if (text) {
+          void handleSendRef.current(text);
+        }
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
   const handleNewChat = async () => {
     try {
       const conv = await ipc.createConversation({
@@ -236,6 +257,9 @@ export function ChatView() {
       setStreamingText("");
     }
   };
+  useEffect(() => {
+    handleSendRef.current = handleSend;
+  });
 
   const handleStop = () => {
     if (streamingMsgId && streamingMsgId !== "pending") {

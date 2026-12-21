@@ -5,6 +5,17 @@ use tokio_util::sync::CancellationToken;
 
 pub type LevelCallback = Arc<dyn Fn(VoiceLevelFrame) + Send + Sync>;
 
+/// Hardware push-to-talk events emitted by the native macOS `CGEventTap` Fn/Globe listener.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PttHardwareEvent {
+    FnDown,
+    FnUp,
+    EscapeCancel,
+}
+
+pub type PttEventCallback = Arc<dyn Fn(PttHardwareEvent) + Send + Sync>;
+pub type PttEnabledPredicate = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// Result of a completed microphone recording (mono f32 PCM + sample rate).
 pub struct CapturedAudio {
     pub samples: Vec<f32>,
@@ -55,4 +66,13 @@ pub trait VoiceHardware: Send + Sync {
 
     /// Requests macOS Input Monitoring permission (for global Fn CGEventTap) and returns granted status.
     fn request_input_monitoring_permission(&self) -> AppResult<bool>;
+
+    /// Starts the background OS-level Fn/Globe key listener (`CGEventTap` on macOS).
+    /// `should_intercept` is checked on every Fn/Globe transition so events are only consumed
+    /// when Push-to-Talk + Fn key are enabled in settings.
+    fn start_fn_ptt_listener(
+        &self,
+        should_intercept: PttEnabledPredicate,
+        on_event: PttEventCallback,
+    );
 }

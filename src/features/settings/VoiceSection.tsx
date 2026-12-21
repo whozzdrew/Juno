@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Mic, Play, ShieldAlert, Square, Volume2 } from "lucide-react";
+import { Check, Download, ExternalLink, Mic, Play, ShieldAlert, Square, Trash2, Volume2 } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { ToggleRow } from "@/features/settings/GeneralAppearanceSections";
 import { ipc, toAppError } from "@/lib/ipc";
 import type {
   AppError,
   AudioDeviceInfo,
+  KokoroDownloadProgress,
+  KokoroModelStatus,
   PttMode,
   SttEngineKind,
   TtsEngineKind,
@@ -17,6 +19,9 @@ export function VoiceSection() {
   const [settings, setSettings] = useState<VoiceSettings | null>(null);
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [voices, setVoices] = useState<VoiceDescriptor[]>([]);
+  const [kokoro, setKokoro] = useState<KokoroModelStatus | null>(null);
+  const [kokoroProgress, setKokoroProgress] = useState<KokoroDownloadProgress | null>(null);
+  const [downloadingKokoro, setDownloadingKokoro] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -24,12 +29,18 @@ export function VoiceSection() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([ipc.getVoiceSettings(), ipc.listAudioDevices(), ipc.listTtsVoices()])
-      .then(([s, d, v]) => {
+    Promise.all([
+      ipc.getVoiceSettings(),
+      ipc.listAudioDevices(),
+      ipc.listTtsVoices(),
+      ipc.getKokoroModelStatus().catch(() => null),
+    ])
+      .then(([s, d, v, k]) => {
         if (!cancelled) {
           setSettings(s);
           setDevices(d);
           setVoices(v);
+          setKokoro(k);
           setError(null);
         }
       })
@@ -43,6 +54,59 @@ export function VoiceSection() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void ipc
+      .subscribeKokoroProgress((prog) => {
+        setKokoroProgress(prog);
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      unlisten?.();
+    };
+  }, []);
+
+  const handleDownloadKokoro = async () => {
+    setDownloadingKokoro(true);
+    setStatus(null);
+    setKokoroProgress({
+      stage: "downloading",
+      current_file: "config.json",
+      files_completed: 0,
+      files_total: 10,
+      bytes_downloaded: 0,
+      bytes_total: null,
+      percent: 2,
+      message: "Starting Kokoro-82M download from Hugging Face…",
+    });
+    try {
+      const nextStatus = await ipc.downloadKokoroTtsModel();
+      setKokoro(nextStatus);
+      setStatus(
+        nextStatus.runtime_ready
+          ? "Kokoro-82M downloaded and ready. Click 'Use as Juno's TTS' to activate it."
+          : "Kokoro-82M weights downloaded from Hugging Face. Ensure Python 3 + `brew install espeak-ng` are installed to run local synthesis.",
+      );
+    } catch (err) {
+      setStatus(toAppError(err).message);
+    } finally {
+      setDownloadingKokoro(false);
+    }
+  };
+
+  const handleDeleteKokoro = async () => {
+    try {
+      const nextStatus = await ipc.deleteKokoroTtsModel();
+      setKokoro(nextStatus);
+      setKokoroProgress(null);
+      setStatus("Local Kokoro-82M model files removed.");
+    } catch (err) {
+      setStatus(toAppError(err).message);
+    }
+  };
 
   const persist = async (next: VoiceSettings) => {
     setSettings(next);
@@ -58,8 +122,19 @@ export function VoiceSection() {
 
   const inputDevices = devices.filter((d) => d.is_input);
   const outputDevices = devices.filter((d) => !d.is_input);
-  const feminineVoices = voices.filter((v) => v.gender_hint === "feminine");
-  const otherVoices = voices.filter((v) => v.gender_hint !== "feminine");
+  const engineVoices = settings
+    ? voices.filter((v) =>
+        settings.tts_engine === "local_kokoro"
+          ? v.engine === "local_kokoro"
+          : settings.tts_engine === "cloud_openai"
+            ? v.engine === "cloud_openai"
+            : settings.tts_engine === "macos_system"
+              ? v.engine === "macos_system"
+              : true,
+      )
+    : voices;
+  const feminineVoices = engineVoices.filter((v) => v.gender_hint === "feminine");
+  const otherVoices = engineVoices.filter((v) => v.gender_hint !== "feminine");
 
   return (
     <div className="space-y-6">
@@ -127,7 +202,7 @@ export function VoiceSection() {
               />
               <ToggleRow
                 label="Use macOS Fn / Globe key"
-                description="Listens via native CGEventTap (requires Input Monitoring). If macOS Globe opens Emoji or Dictation, set System Settings → Keyboard → Press 🌐 key to Do Nothing, or use the fallback shortcut below."
+                description="Actively intercepts Fn/Globe via native CGEventTap and suppresses the macOS Emoji picker (requires Accessibility + Input Monitoring permissions in System Settings)."
                 checked={settings.use_fn_key}
                 onChange={(next) => void persist({ ...settings, use_fn_key: next })}
               />
@@ -235,12 +310,24 @@ export function VoiceSection() {
                     Text-to-Speech engine
                     <select
                       value={settings.tts_engine}
-                      onChange={(e) =>
-                        void persist({ ...settings, tts_engine: e.target.value as TtsEngineKind })
-                      }
+                      onChange={(e) => {
+                        const nextEngine = e.target.value as TtsEngineKind;
+                        const defaultVoice =
+                          nextEngine === "local_kokoro"
+                            ? "af_heart"
+                            : nextEngine === "cloud_openai"
+                              ? "nova"
+                              : null;
+                        void persist({
+                          ...settings,
+                          tts_engine: nextEngine,
+                          tts_voice_id: defaultVoice,
+                        });
+                      }}
                       className="mt-1 block w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                     >
                       <option value="macos_system">macOS System Voices (Feminine Default)</option>
+                      <option value="local_kokoro">Kokoro-82M Local Neural TTS (Hugging Face)</option>
                       <option value="cloud_openai">OpenAI TTS (Nova / Shimmer / Coral)</option>
                       <option value="custom_http">Custom OpenAI-Compatible TTS</option>
                     </select>
@@ -309,6 +396,116 @@ export function VoiceSection() {
                       className="mt-1.5 block w-full"
                     />
                   </label>
+                </div>
+
+                {/* Kokoro-82M Local Neural TTS Download & Activation Card */}
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          Kokoro-82M (Local Neural TTS)
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                            kokoro?.installed
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                              : "bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                          }`}
+                        >
+                          {kokoro?.installed
+                            ? `Installed · ${(kokoro.total_bytes / 1_048_576).toFixed(0)} MB`
+                            : "Not downloaded"}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                        Download the open-weight 82M-parameter neural TTS model from{" "}
+                        <a
+                          href="https://huggingface.co/hexgrad/Kokoro-82M"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 font-medium text-[var(--text-primary)] underline underline-offset-2"
+                        >
+                          hexgrad/Kokoro-82M
+                          <ExternalLink className="h-2.5 w-2.5" />
+                        </a>{" "}
+                        and run Juno&apos;s voice 100% locally on Apple Silicon (MPS) or CPU.
+                      </p>
+                      {kokoro && (
+                        <div className="mt-1.5 flex flex-wrap gap-3 text-[10px] text-[var(--text-muted)]">
+                          <span>
+                            Python runtime: {kokoro.runtime_ready ? "Ready" : "Installed on download"}
+                          </span>
+                          <span>
+                            espeak-ng: {kokoro.espeak_available ? "Detected" : "Run `brew install espeak-ng`"}
+                          </span>
+                          {kokoro.installed_voices.length > 0 && (
+                            <span>Voices: {kokoro.installed_voices.length} downloaded</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={downloadingKokoro}
+                        onClick={() => void handleDownloadKokoro()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)] disabled:opacity-50"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        {downloadingKokoro
+                          ? "Downloading…"
+                          : kokoro?.installed
+                            ? "Verify / Repair"
+                            : "Download Kokoro-82M"}
+                      </button>
+
+                      {kokoro?.installed && settings.tts_engine !== "local_kokoro" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void persist({
+                              ...settings,
+                              tts_engine: "local_kokoro",
+                              tts_voice_id: "af_heart",
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Use as Juno&apos;s TTS
+                        </button>
+                      )}
+
+                      {kokoro?.installed && (
+                        <button
+                          type="button"
+                          disabled={downloadingKokoro}
+                          onClick={() => void handleDeleteKokoro()}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-red-500"
+                          title="Delete downloaded Kokoro-82M weights"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {kokoroProgress && downloadingKokoro && (
+                    <div className="mt-3 space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                        <span className="truncate">{kokoroProgress.message}</span>
+                        <span className="font-mono">{Math.round(kokoroProgress.percent)}%</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--accent)] transition-all duration-200"
+                          style={{ width: `${Math.min(100, Math.max(2, kokoroProgress.percent))}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2 pt-1">

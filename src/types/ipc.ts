@@ -673,7 +673,33 @@ export type VoicePillState =
 
 export type PttMode = "hold" | "toggle";
 export type SttEngineKind = "cloud_openai" | "local_whisper" | "apple_speech";
-export type TtsEngineKind = "macos_system" | "cloud_openai" | "custom_http";
+export type TtsEngineKind = "macos_system" | "local_kokoro" | "cloud_openai" | "custom_http";
+
+export interface KokoroModelStatus {
+  installed: boolean;
+  runtime_ready: boolean;
+  espeak_available: boolean;
+  model_dir: string;
+  repo_url: string;
+  total_bytes: number;
+  installed_voices: string[];
+}
+
+export interface KokoroDownloadProgress {
+  stage: string;
+  current_file: string;
+  files_completed: number;
+  files_total: number;
+  bytes_downloaded: number;
+  bytes_total: number | null;
+  percent: number;
+  message: string;
+}
+
+export interface VoiceTranscriptPayload {
+  session_id: string;
+  transcript: string;
+}
 
 export interface VoiceSettings {
   ptt_enabled: boolean;

@@ -46,6 +46,7 @@ pub enum SttEngineKind {
 #[serde(rename_all = "snake_case")]
 pub enum TtsEngineKind {
     MacosSystem,
+    LocalKokoro,
     CloudOpenai,
     CustomHttp,
 }

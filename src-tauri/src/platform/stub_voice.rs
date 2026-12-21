@@ -1,4 +1,6 @@
-use crate::platform::voice::{CapturedAudio, LevelCallback, VoiceHardware};
+use crate::platform::voice::{
+    CapturedAudio, LevelCallback, PttEnabledPredicate, PttEventCallback, VoiceHardware,
+};
 use juno_core::error::{AppError, AppResult};
 use juno_core::voice::{AudioDeviceInfo, VoiceDescriptor};
 use tokio_util::sync::CancellationToken;
@@ -72,5 +74,13 @@ impl VoiceHardware for StubVoiceHardware {
         Err(AppError::unsupported_platform(
             "macOS Input Monitoring TCC is macOS-only.",
         ))
+    }
+
+    fn start_fn_ptt_listener(
+        &self,
+        _should_intercept: PttEnabledPredicate,
+        _on_event: PttEventCallback,
+    ) {
+        // No-op on non-macOS hosts.
     }
 }

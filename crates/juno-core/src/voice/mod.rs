@@ -1,10 +1,16 @@
 pub mod dsp;
+pub mod kokoro;
 pub mod providers;
 pub mod types;
 
 pub use dsp::{
     AudioAnalysis, EnergyVad, SPEECH_BAND_CENTERS_HZ, VadTransition, analyze_pcm_frame,
     encode_pcm_wav_16bit,
+};
+pub use kokoro::{
+    KOKORO_HF_REPO_URL, KokoroDownloadProgress, KokoroModelStatus, delete_kokoro_model,
+    download_kokoro_model, inspect_kokoro_status, kokoro_model_dir, kokoro_voice_descriptors,
+    synthesize_kokoro_wav,
 };
 pub use types::*;
 
