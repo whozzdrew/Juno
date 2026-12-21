@@ -242,6 +242,7 @@ export function ChatView() {
         content,
         model_id: selectedModelId || null,
         attachment_ids: attachments.map((a) => a.id),
+        agent_key: activeAgentId,
       };
       if (regenerate) {
         await ipc.regenerateChatReply(input, onChunk);
@@ -541,29 +542,36 @@ export function ChatView() {
                     transition={{ type: "spring", stiffness: 420, damping: 32 }}
                     className={
                       m.role === "user"
-                        ? "group ml-auto max-w-[80%] rounded-[22px] bg-[var(--bubble-user)] px-4 py-2.5 text-[13.5px] text-[var(--bubble-user-ink)] shadow-sm"
+                        ? "group ml-auto w-fit max-w-[76%] rounded-[20px] border border-[var(--border-subtle)] bg-[var(--bubble-user)] px-4 py-2.5 text-[13.5px] text-[var(--bubble-user-ink)]"
                         : "group flex items-start gap-2.5 max-w-[88%]"
                     }
                   >
                     {m.role !== "user" && (
                       <div className="mt-0.5 shrink-0">
-                        <AgentPfp agentKey={activeAgentId} size="sm" />
+                        <AgentPfp agentKey={m.agent_key ?? "juno"} size="sm" />
                       </div>
                     )}
                     <div
                       className={
                         m.role === "user"
                           ? "min-w-0 space-y-1"
-                          : "min-w-0 flex-1 space-y-1.5 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3"
+                          : "min-w-0 flex-1 space-y-1.5 rounded-[20px] bg-[var(--bubble-assistant)] px-4 py-3 overflow-hidden"
                       }
                     >
+                      {m.role !== "user" && m.agent_key && m.agent_key !== "juno" && (
+                        <div className="text-[11px] font-semibold capitalize text-[var(--text-secondary)]">
+                          {m.agent_key}
+                        </div>
+                      )}
                       {m.role === "user" ? (
-                        <p className="whitespace-pre-wrap">{m.content}</p>
+                        <p className="whitespace-pre-wrap break-words">{m.content}</p>
                       ) : (
                         <MarkdownMessage content={m.content || (m.error_message ? "" : "…")} />
                       )}
                       {m.error_message && (
-                        <p className="text-xs text-[var(--danger)]">{m.error_message}</p>
+                        <p className="text-xs text-[var(--danger)] break-words [overflow-wrap:anywhere]">
+                          {m.error_message}
+                        </p>
                       )}
                       <div
                         className={

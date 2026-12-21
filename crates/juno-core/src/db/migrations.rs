@@ -68,6 +68,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0011_p10_indexes_hardening",
         sql: include_str!("../../migrations/0011_p10_indexes_hardening.sql"),
     },
+    Migration {
+        version: 12,
+        name: "0012_message_agent_key",
+        sql: include_str!("../../migrations/0012_message_agent_key.sql"),
+    },
 ];
 
 pub fn migration_checksum(sql: &str) -> String {

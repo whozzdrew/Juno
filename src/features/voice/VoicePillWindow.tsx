@@ -78,9 +78,17 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
         aria-label={`Voice pill: ${frame.state}`}
         data-voice-state={frame.state}
         data-tauri-drag-region
+        onDoubleClick={() => {
+          if (isWaveActive || isProcessing) {
+            void ipc.cancelVoiceSession().catch(() => undefined);
+          } else {
+            void ipc.captureAndTranscribeVoice("ptt_toggle", null, 30).catch(() => undefined);
+          }
+        }}
+        title="Hold Fn to talk · Double-click pill to toggle listening"
         animate={{ width: pillWidth }}
         transition={{ type: "spring", stiffness: 360, damping: 30, mass: 0.7 }}
-        className="flex h-[42px] items-center justify-center overflow-hidden rounded-full border-[1.75px] border-[#ebe6dc] bg-[#121212] px-4 shadow-lg"
+        className="flex h-[42px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-[1.75px] border-[#ebe6dc] bg-[#121212] px-4 shadow-lg"
       >
         {isError ? (
           <span className="truncate text-[11px] font-medium text-[#df6c65]">

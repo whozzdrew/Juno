@@ -119,11 +119,12 @@ unsafe extern "C" fn fn_event_tap_callback(
         let is_fn_key = keycode == KEYCODE_FN || keycode == KEYCODE_GLOBE;
         let other_mods = (flags & K_CG_EVENT_FLAG_MASK_OTHER_MODS) != 0;
         let fn_flag_set = (flags & K_CG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
+        let was_down = ctx.fn_is_down.load(Ordering::Acquire);
+        let fn_transition = fn_flag_set != was_down;
 
-        if is_fn_key && !other_mods {
+        if !other_mods && (is_fn_key || fn_transition) {
             let enabled = (ctx.should_intercept)();
             if enabled {
-                let was_down = ctx.fn_is_down.load(Ordering::Acquire);
                 if fn_flag_set && !was_down {
                     ctx.fn_is_down.store(true, Ordering::Release);
                     (ctx.on_event)(PttHardwareEvent::FnDown);
@@ -686,6 +687,29 @@ impl VoiceHardware for MacosVoiceHardware {
     }
 
     fn request_input_monitoring_permission(&self) -> AppResult<bool> {
+        // Trigger native macOS Microphone TCC permission dialog by briefly opening the default input stream.
+        let host = cpal::default_host();
+        if let Some(device) = host.default_input_device()
+            && let Ok(cfg) = device.default_input_config()
+        {
+            let stream_opt = match cfg.sample_format() {
+                cpal::SampleFormat::F32 => device
+                    .build_input_stream(cfg.into(), |_: &[f32], _| {}, |_| {}, None)
+                    .ok(),
+                cpal::SampleFormat::I16 => device
+                    .build_input_stream(cfg.into(), |_: &[i16], _| {}, |_| {}, None)
+                    .ok(),
+                cpal::SampleFormat::U16 => device
+                    .build_input_stream(cfg.into(), |_: &[u16], _| {}, |_| {}, None)
+                    .ok(),
+                _ => None,
+            };
+            if let Some(stream) = stream_opt {
+                let _ = stream.play();
+                std::thread::sleep(Duration::from_millis(60));
+                drop(stream);
+            }
+        }
         Ok(unsafe { CGRequestListenEventAccess() })
     }
 

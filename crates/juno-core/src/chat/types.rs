@@ -77,6 +77,8 @@ pub struct MessageRecord {
     pub cost_kind: String,
     pub used_memory_ids: Vec<String>,
     pub voice_session_id: Option<String>,
+    #[serde(default)]
+    pub agent_key: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -128,4 +130,8 @@ pub struct SendMessageInput {
     pub attachment_ids: Vec<String>,
     pub execution_mode_override: Option<String>,
     pub voice_session_id: Option<String>,
+    #[serde(default)]
+    pub agent_key: Option<String>,
+    #[serde(default)]
+    pub system_prompt_override: Option<String>,
 }

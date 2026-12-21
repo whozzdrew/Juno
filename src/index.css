@@ -19,8 +19,8 @@
   --accent-ink: #111113;
   --accent-warm: #e0a458;
   --bubble-assistant: #1c1c22;
-  --bubble-user: #f4f4f6;
-  --bubble-user-ink: #111113;
+  --bubble-user: #27272e;
+  --bubble-user-ink: #f4f4f6;
   --danger: #e86b64;
   --success: #5cc486;
   --ring: #f4f4f6;
@@ -43,9 +43,9 @@
   --accent: #111113;
   --accent-ink: #ffffff;
   --accent-warm: #9a6116;
-  --bubble-assistant: #f2f2f5;
-  --bubble-user: #111113;
-  --bubble-user-ink: #ffffff;
+  --bubble-assistant: #f5f5f7;
+  --bubble-user: #eaeef5;
+  --bubble-user-ink: #111113;
   --danger: #b8332c;
   --success: #246b42;
   --ring: #111113;

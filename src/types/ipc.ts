@@ -611,6 +611,7 @@ export interface MessageRecord {
   cost_kind: "estimated" | "confirmed" | "unknown";
   used_memory_ids: string[];
   voice_session_id: string | null;
+  agent_key?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -658,6 +659,7 @@ export interface SendMessageInput {
   attachment_ids: string[];
   execution_mode_override?: string | null;
   voice_session_id?: string | null;
+  agent_key?: string | null;
 }
 
 // ── Phase 3: Voice & WhisperFlow Pill ───────────────────────────────────────

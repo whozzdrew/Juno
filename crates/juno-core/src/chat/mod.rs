@@ -283,7 +283,7 @@ impl ChatService {
             "SELECT id, conversation_id, parent_message_id, compare_group_id, role, content,
                     status, error_message, execution_mode, provider_id, model_id,
                     input_tokens, output_tokens, cached_tokens, latency_ms, cost_usd, cost_kind,
-                    used_memory_ids_json, voice_session_id, created_at, updated_at
+                    used_memory_ids_json, voice_session_id, created_at, updated_at, agent_key
              FROM messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
         )?;
         let rows = stmt.query_map(params![conversation_id], map_message_row)?;
@@ -309,6 +309,38 @@ impl ChatService {
         used_memory_ids: &[String],
         voice_session_id: Option<&str>,
     ) -> AppResult<MessageRecord> {
+        self.insert_message_with_agent(
+            conversation_id,
+            parent_message_id,
+            compare_group_id,
+            role,
+            content,
+            status,
+            execution_mode,
+            provider_id,
+            model_id,
+            used_memory_ids,
+            voice_session_id,
+            None,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn insert_message_with_agent(
+        &self,
+        conversation_id: &str,
+        parent_message_id: Option<&str>,
+        compare_group_id: Option<&str>,
+        role: &str,
+        content: &str,
+        status: &str,
+        execution_mode: Option<&str>,
+        provider_id: Option<&str>,
+        model_id: Option<&str>,
+        used_memory_ids: &[String],
+        voice_session_id: Option<&str>,
+        agent_key: Option<&str>,
+    ) -> AppResult<MessageRecord> {
         let id = Uuid::now_v7().to_string();
         let now = Utc::now().to_rfc3339();
         let mem_json = serde_json::to_string(used_memory_ids)?;
@@ -324,8 +356,8 @@ impl ChatService {
                 id, row_id, conversation_id, parent_message_id, compare_group_id, role, content,
                 status, error_message, execution_mode, provider_id, model_id,
                 input_tokens, output_tokens, cached_tokens, latency_ms, cost_usd, cost_kind,
-                used_memory_ids_json, voice_session_id, created_at, updated_at
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, 0, 0, 0, NULL, NULL, 'unknown', ?12, ?13, ?14, ?14)",
+                used_memory_ids_json, voice_session_id, created_at, updated_at, agent_key
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, ?11, 0, 0, 0, NULL, NULL, 'unknown', ?12, ?13, ?14, ?14, ?15)",
             params![
                 id,
                 next_row_id,
@@ -341,6 +373,7 @@ impl ChatService {
                 mem_json,
                 voice_session_id,
                 now,
+                agent_key,
             ],
         )?;
         tx.execute(
@@ -359,7 +392,7 @@ impl ChatService {
             "SELECT id, conversation_id, parent_message_id, compare_group_id, role, content,
                     status, error_message, execution_mode, provider_id, model_id,
                     input_tokens, output_tokens, cached_tokens, latency_ms, cost_usd, cost_kind,
-                    used_memory_ids_json, voice_session_id, created_at, updated_at
+                    used_memory_ids_json, voice_session_id, created_at, updated_at, agent_key
              FROM messages WHERE id = ?1",
             params![id],
             map_message_row,
@@ -828,7 +861,16 @@ impl ChatService {
             last.images = images;
         }
 
+        const DEFAULT_JUNO_SYSTEM_PROMPT: &str = "You are Juno, the user's local-first AI desktop assistant and orchestrator on macOS. Always identify yourself as Juno — never claim to be another company's generic model (such as Nemotron, GPT, Claude, or Gemini). You coordinate 7 specialist agents in this workspace: Atlas (Planner & Architect — plans only, never builds), Nova (Researcher — gathers real cited facts), Pixel (Creative & Product Thinker), Coder (Software Engineer — writes and ships code), Sage (Memory & Knowledge Curator), Sentinel (Security & Vulnerability Auditor), and Echo (Voice & Communications). Be concise, warm, capable, and honest.";
+
         let mut system_parts = Vec::new();
+        if let Some(ref override_prompt) = input.system_prompt_override
+            && !override_prompt.trim().is_empty()
+        {
+            system_parts.push(override_prompt.trim().to_owned());
+        } else {
+            system_parts.push(DEFAULT_JUNO_SYSTEM_PROMPT.to_owned());
+        }
         if let Some(ref custom) = conv.custom_instructions
             && !custom.trim().is_empty()
         {
@@ -844,13 +886,16 @@ impl ChatService {
             }
             system_parts.push(mem_block);
         }
-        let system_prompt = if system_parts.is_empty() {
-            None
-        } else {
-            Some(system_parts.join("\n\n"))
-        };
+        let system_prompt = Some(system_parts.join("\n\n"));
 
-        let assistant_msg = self.insert_message(
+        let resolved_agent_key = input
+            .agent_key
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("juno");
+
+        let assistant_msg = self.insert_message_with_agent(
             &conv.id,
             user_msg_id.as_deref(),
             None,
@@ -862,6 +907,7 @@ impl ChatService {
             Some(&route.model_id),
             &used_mem_ids,
             input.voice_session_id.as_deref(),
+            Some(resolved_agent_key),
         )?;
 
         let handle = self.controls.register(&assistant_msg.id, "chat_stream");
@@ -1063,6 +1109,8 @@ impl ChatService {
                             attachment_ids: Vec::new(),
                             execution_mode_override: Some("normal".to_owned()),
                             voice_session_id: None,
+                            agent_key: None,
+                            system_prompt_override: None,
                         },
                         true,
                         |_| {},
@@ -1191,6 +1239,7 @@ fn map_message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MessageRecord> {
         cost_kind: row.get(16)?,
         used_memory_ids: serde_json::from_str(&mem_json).unwrap_or_default(),
         voice_session_id: row.get(18)?,
+        agent_key: row.get(21)?,
         created_at: row.get(19)?,
         updated_at: row.get(20)?,
     })

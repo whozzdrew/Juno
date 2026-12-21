@@ -62,7 +62,7 @@ async fn m10_local_api_enforces_loopback_and_bearer_auth() {
     // /v1/overview and /v1/audit/verify succeed with Keychain/SecretStore Bearer token
     let overview = http_get(handle.addr, "/v1/overview", Some(&token)).await;
     assert!(overview.starts_with("HTTP/1.1 200 OK"));
-    assert!(overview.contains("\"schema_version\":11"));
+    assert!(overview.contains("\"schema_version\":12"));
 
     let audit = http_get(handle.addr, "/v1/audit/verify", Some(&token)).await;
     assert!(audit.starts_with("HTTP/1.1 200 OK"));

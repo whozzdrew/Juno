@@ -134,12 +134,90 @@ pub async fn branch_conversation(
     .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
 }
 
+fn detect_summoned_agent_key(content: &str) -> Option<&'static str> {
+    let lower = content.to_ascii_lowercase();
+    let agents = [
+        ("atlas", ["atlas", "altras"]),
+        ("nova", ["nova", "nova"]),
+        ("pixel", ["pixel", "pixel"]),
+        ("coder", ["coder", "coder"]),
+        ("sage", ["sage", "sage"]),
+        ("sentinel", ["sentinel", "sentinel"]),
+        ("echo", ["echo", "echo"]),
+    ];
+    let triggers = [
+        "call ",
+        "ask ",
+        "summon ",
+        "bring in ",
+        "talk to ",
+        "hey ",
+        "tell ",
+        "have ",
+        "delegate to ",
+        "ping ",
+        "@",
+    ];
+    for (canonical, aliases) in agents {
+        for alias in aliases {
+            for trig in triggers {
+                if lower.contains(&format!("{trig}{alias}")) {
+                    return Some(canonical);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn enrich_chat_input_with_agent(core: &juno_core::JunoCore, input: &mut SendMessageInput) {
+    let requested = input
+        .agent_key
+        .as_deref()
+        .map(|s| s.trim().to_ascii_lowercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "juno".to_owned());
+
+    // When talking to Juno, allow natural group-chat summoning like "Call Atlas" or "@Nova ...".
+    let (target_key, summoned_by_juno) = if requested == "juno" {
+        if let Some(summoned) = detect_summoned_agent_key(&input.content) {
+            (summoned.to_owned(), true)
+        } else {
+            ("juno".to_owned(), false)
+        }
+    } else {
+        (requested, false)
+    };
+
+    input.agent_key = Some(target_key.clone());
+
+    if target_key != "juno"
+        && let Ok(agents) = core.agents.list(false)
+        && let Some(agent) = agents
+            .into_iter()
+            .find(|a| a.name.to_ascii_lowercase() == target_key || a.id == target_key)
+    {
+        let mut prompt = format!(
+            "You are {} ({}), a specialist agent inside Juno's macOS desktop workspace. Always stay in character as {} and never claim to be another company's generic model.\n\n{}",
+            agent.name, agent.role, agent.name, agent.system_prompt
+        );
+        if summoned_by_juno {
+            prompt.push_str(&format!(
+                "\n\nJuno just summoned you into the group chat in response to the user's message. Greet the user briefly as {} and respond strictly within your role ({}).",
+                agent.name, agent.role
+            ));
+        }
+        input.system_prompt_override = Some(prompt);
+    }
+}
+
 #[tauri::command]
 pub async fn send_chat_message(
     state: State<'_, AppState>,
-    input: SendMessageInput,
+    mut input: SendMessageInput,
     on_chunk: Channel<ChatStreamChunk>,
 ) -> Result<MessageRecord, AppError> {
+    enrich_chat_input_with_agent(&state.core, &mut input);
     state
         .core
         .chat
@@ -166,9 +244,10 @@ pub async fn compare_chat_models(
 #[tauri::command]
 pub async fn regenerate_chat_reply(
     state: State<'_, AppState>,
-    input: SendMessageInput,
+    mut input: SendMessageInput,
     on_chunk: Channel<ChatStreamChunk>,
 ) -> Result<MessageRecord, AppError> {
+    enrich_chat_input_with_agent(&state.core, &mut input);
     state
         .core
         .chat

@@ -170,6 +170,8 @@ async fn provider_discovery_streaming_analytics_and_secret_hygiene() {
                 attachment_ids: Vec::new(),
                 execution_mode_override: None,
                 voice_session_id: None,
+                agent_key: None,
+                system_prompt_override: None,
             },
             false,
             |chunk| deltas.push_str(&chunk.delta),
