@@ -271,4 +271,49 @@ pub const BUILTIN_AGENT_TOOLS: &[(&str, &str, &str)] = &[
         "Current Time",
         "Return the current UTC timestamp for scheduling and date reasoning.",
     ),
+    (
+        "list_agents",
+        "List Agents",
+        "List all active agents and their roles/presence states.",
+    ),
+    (
+        "create_agent",
+        "Create Agent",
+        "Create a new specialist agent in Agent Studio (args: name, role, specialization, system_prompt).",
+    ),
+    (
+        "create_swarm",
+        "Create Swarm",
+        "Plan and register a multi-agent swarm with tasks in SQLite (args: goal, tasks).",
+    ),
+    (
+        "list_workflows",
+        "List Workflows",
+        "List configured automation workflows and their triggers.",
+    ),
+    (
+        "create_workflow",
+        "Create Workflow",
+        "Create a versioned automation workflow (args: name, trigger_kind, schedule_expr, action_summary).",
+    ),
+    (
+        "create_project",
+        "Create Project",
+        "Create a new project workspace (args: name, description).",
+    ),
+    (
+        "list_tasks",
+        "List Tasks",
+        "List open secretary tasks from local SQLite.",
+    ),
+    (
+        "create_task",
+        "Create Task",
+        "Add a secretary task (args: title, description, priority).",
+    ),
+    (
+        "create_note",
+        "Create Note",
+        "Save a local note (args: title, content).",
+    ),
 ];

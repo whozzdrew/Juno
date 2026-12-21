@@ -508,6 +508,325 @@ fn execute_builtin_tool(
                 Err(e) => format!("Error saving memory: {}", e.message),
             }
         }
+        "list_agents" => match deps.db.lock() {
+            Ok(conn) => {
+                let res = (|| -> rusqlite::Result<Vec<String>> {
+                    let mut stmt = conn.prepare(
+                        "SELECT name, role, presence_state FROM agents WHERE archived_at IS NULL ORDER BY name ASC",
+                    )?;
+                    let rows = stmt.query_map([], |r| {
+                        Ok(format!(
+                            "- {} ({}) [{}]",
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?
+                        ))
+                    })?;
+                    rows.collect()
+                })();
+                match res {
+                    Ok(lines) if lines.is_empty() => "No agents configured.".to_owned(),
+                    Ok(lines) => lines.join("\n"),
+                    Err(e) => format!("Error listing agents: {e}"),
+                }
+            }
+            Err(e) => format!("DB lock error: {}", e.message),
+        },
+        "create_agent" => {
+            let name = args
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if name.is_empty() {
+                return "create_agent requires a non-empty 'name'.".to_owned();
+            }
+            let role = args
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("Specialist");
+            let spec = args
+                .get("specialization")
+                .and_then(Value::as_str)
+                .unwrap_or("General tasks");
+            let sys_prompt = args
+                .get("system_prompt")
+                .and_then(Value::as_str)
+                .unwrap_or("You are a helpful specialist agent in Juno.");
+            let id = Uuid::now_v7().to_string();
+            let slug = format!(
+                "{}-{}",
+                name.to_lowercase()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>(),
+                &id[..6]
+            );
+            let now = Utc::now().to_rfc3339();
+            match deps.db.lock() {
+                Ok(conn) => match conn.execute(
+                    "INSERT INTO agents (
+                        id, slug, name, avatar_id, description, personality, role, specialization,
+                        system_prompt, provider_id, model_id, memory_enabled, memory_scope_json,
+                        max_steps, max_tokens_per_run, budget_limit_usd, current_version,
+                        presence_state, is_template_origin, archived_at, created_at, updated_at
+                    ) VALUES (?1, ?2, ?3, NULL, ?4, 'Helpful and focused.', ?5, ?6, ?7, NULL, NULL, 1, '[\"agent\",\"project\"]', 8, 16000, 0.5, 1, 'idle', 0, NULL, ?8, ?8)",
+                    params![id, slug, name, format!("Created by {}", agent.name), role, spec, sys_prompt, now],
+                ) {
+                    Ok(_) => format!("Created agent '{}' (id: {}, role: {}).", name, id, role),
+                    Err(e) => format!("Error creating agent: {e}"),
+                },
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
+        "create_swarm" => {
+            let goal = args
+                .get("goal")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if goal.is_empty() {
+                return "create_swarm requires a non-empty 'goal'.".to_owned();
+            }
+            let tasks_arr = args
+                .get("tasks")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default();
+            let swarm_id = Uuid::now_v7().to_string();
+            let room_id = Uuid::now_v7().to_string();
+            let now = Utc::now().to_rfc3339();
+            match deps.db.lock() {
+                Ok(mut conn) => {
+                    let res = (|| -> rusqlite::Result<usize> {
+                        let tx = conn.transaction()?;
+                        tx.execute(
+                            "INSERT INTO agent_rooms (id, name, description, project_id, created_at, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+                            params![room_id, format!("Swarm: {}", &goal[..goal.len().min(40)]), goal, project_id, now],
+                        )?;
+                        tx.execute(
+                            "INSERT INTO swarms (
+                                id, room_id, project_id, goal, status, max_concurrency, budget_limit_usd,
+                                tokens_used, cost_usd, shared_context_json, created_at, updated_at
+                            ) VALUES (?1, ?2, ?3, ?4, 'planned', 3, 1.0, 0, 0.0, '{}', ?5, ?5)",
+                            params![swarm_id, room_id, project_id, goal, now],
+                        )?;
+                        let mut count = 0usize;
+                        for (idx, t) in tasks_arr.iter().enumerate() {
+                            let title = t
+                                .as_str()
+                                .or_else(|| t.get("title").and_then(Value::as_str))
+                                .unwrap_or("Subtask");
+                            let task_id = Uuid::now_v7().to_string();
+                            tx.execute(
+                                "INSERT INTO swarm_tasks (
+                                    id, swarm_id, title, prompt, assigned_agent_id, status, wave_index,
+                                    max_retries, retries_used, requires_approval, output_text, error_message,
+                                    created_at, updated_at
+                                ) VALUES (?1, ?2, ?3, ?4, ?5, 'pending', ?6, 1, 0, 0, NULL, NULL, ?7, ?7)",
+                                params![task_id, swarm_id, title, title, agent.id, idx as i64, now],
+                            )?;
+                            count += 1;
+                        }
+                        tx.commit()?;
+                        Ok(count)
+                    })();
+                    match res {
+                        Ok(n) => format!(
+                            "Created swarm '{}' (id: {}) with {} task(s). Open Swarms to run it.",
+                            goal, swarm_id, n
+                        ),
+                        Err(e) => format!("Error creating swarm: {e}"),
+                    }
+                }
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
+        "list_workflows" => match deps.db.lock() {
+            Ok(conn) => {
+                let res = (|| -> rusqlite::Result<Vec<String>> {
+                    let mut stmt = conn.prepare(
+                        "SELECT name, trigger_kind, schedule_expr, enabled FROM workflows ORDER BY updated_at DESC LIMIT 20",
+                    )?;
+                    let rows = stmt.query_map([], |r| {
+                        let enabled: i64 = r.get(3)?;
+                        Ok(format!(
+                            "- {} [{} / {}] ({})",
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, Option<String>>(2)?
+                                .unwrap_or_else(|| "manual".to_owned()),
+                            if enabled != 0 { "enabled" } else { "disabled" }
+                        ))
+                    })?;
+                    rows.collect()
+                })();
+                match res {
+                    Ok(lines) if lines.is_empty() => "No workflows configured.".to_owned(),
+                    Ok(lines) => lines.join("\n"),
+                    Err(e) => format!("Error listing workflows: {e}"),
+                }
+            }
+            Err(e) => format!("DB lock error: {}", e.message),
+        },
+        "create_workflow" => {
+            let name = args
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if name.is_empty() {
+                return "create_workflow requires a non-empty 'name'.".to_owned();
+            }
+            let trigger = args
+                .get("trigger_kind")
+                .and_then(Value::as_str)
+                .unwrap_or("manual");
+            let schedule = args.get("schedule_expr").and_then(Value::as_str);
+            let summary = args
+                .get("action_summary")
+                .and_then(Value::as_str)
+                .unwrap_or("Agent-created workflow");
+            let wf_id = Uuid::now_v7().to_string();
+            let ver_id = Uuid::now_v7().to_string();
+            let now = Utc::now().to_rfc3339();
+            let definition =
+                serde_json::json!({ "action_summary": summary, "created_by": agent.name });
+            match deps.db.lock() {
+                Ok(mut conn) => {
+                    let res = (|| -> rusqlite::Result<()> {
+                        let tx = conn.transaction()?;
+                        tx.execute(
+                            "INSERT INTO workflows (id, name, description, trigger_kind, schedule_expr, enabled, current_version, definition_json, created_at, updated_at)
+                             VALUES (?1, ?2, ?3, ?4, ?5, 1, 1, ?6, ?7, ?7)",
+                            params![wf_id, name, summary, trigger, schedule, definition.to_string(), now],
+                        )?;
+                        tx.execute(
+                            "INSERT INTO workflow_versions (id, workflow_id, version, definition_json, change_note, created_at)
+                             VALUES (?1, ?2, 1, ?3, ?4, ?5)",
+                            params![ver_id, wf_id, definition.to_string(), format!("Created by {}", agent.name), now],
+                        )?;
+                        tx.commit()?;
+                        Ok(())
+                    })();
+                    match res {
+                        Ok(_) => format!(
+                            "Created workflow '{}' (id: {}, trigger: {}).",
+                            name, wf_id, trigger
+                        ),
+                        Err(e) => format!("Error creating workflow: {e}"),
+                    }
+                }
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
+        "create_project" => {
+            let name = args
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if name.is_empty() {
+                return "create_project requires a non-empty 'name'.".to_owned();
+            }
+            let desc = args
+                .get("description")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            match deps.projects.create(crate::projects::CreateProjectInput {
+                name: name.to_owned(),
+                description: desc,
+                color: None,
+                icon: None,
+                workspace_path: None,
+                custom_instructions: None,
+                default_model_id: None,
+                budget_limit_usd: None,
+            }) {
+                Ok(p) => format!("Created project '{}' (id: {}).", p.name, p.id),
+                Err(e) => format!("Error creating project: {}", e.message),
+            }
+        }
+        "list_tasks" => match deps.db.lock() {
+            Ok(conn) => {
+                let res = (|| -> rusqlite::Result<Vec<String>> {
+                    let mut stmt = conn.prepare(
+                        "SELECT title, status, priority FROM tasks WHERE status != 'done' ORDER BY created_at DESC LIMIT 20",
+                    )?;
+                    let rows = stmt.query_map([], |r| {
+                        Ok(format!(
+                            "- [{} / {}] {}",
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                            r.get::<_, String>(0)?
+                        ))
+                    })?;
+                    rows.collect()
+                })();
+                match res {
+                    Ok(lines) if lines.is_empty() => "No open tasks.".to_owned(),
+                    Ok(lines) => lines.join("\n"),
+                    Err(e) => format!("Error listing tasks: {e}"),
+                }
+            }
+            Err(e) => format!("DB lock error: {}", e.message),
+        },
+        "create_task" => {
+            let title = args
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if title.is_empty() {
+                return "create_task requires a non-empty 'title'.".to_owned();
+            }
+            let desc = args
+                .get("description")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let prio = args
+                .get("priority")
+                .and_then(Value::as_str)
+                .unwrap_or("medium");
+            let id = Uuid::now_v7().to_string();
+            let now = Utc::now().to_rfc3339();
+            match deps.db.lock() {
+                Ok(conn) => match conn.execute(
+                    "INSERT INTO tasks (id, project_id, title, description, status, priority, due_at, completed_at, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, 'todo', ?5, NULL, NULL, ?6, ?6)",
+                    params![id, project_id, title, desc, prio, now],
+                ) {
+                    Ok(_) => format!("Created task '{}' (id: {}, priority: {}).", title, id, prio),
+                    Err(e) => format!("Error creating task: {e}"),
+                },
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
+        "create_note" => {
+            let title = args
+                .get("title")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim();
+            if title.is_empty() {
+                return "create_note requires a non-empty 'title'.".to_owned();
+            }
+            let content = args.get("content").and_then(Value::as_str).unwrap_or("");
+            let id = Uuid::now_v7().to_string();
+            let now = Utc::now().to_rfc3339();
+            match deps.db.lock() {
+                Ok(conn) => match conn.execute(
+                    "INSERT INTO notes (id, project_id, title, content, tags_json, created_at, updated_at)
+                     VALUES (?1, ?2, ?3, ?4, '[]', ?5, ?5)",
+                    params![id, project_id, title, content, now],
+                ) {
+                    Ok(_) => format!("Created note '{}' (id: {}).", title, id),
+                    Err(e) => format!("Error creating note: {e}"),
+                },
+                Err(e) => format!("DB lock error: {}", e.message),
+            }
+        }
         other => format!("Unknown tool '{other}'."),
     }
 }
