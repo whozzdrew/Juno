@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -20,17 +20,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
+    <div class="grain" aria-hidden="true"></div>
+
     <!-- Floating Glass Navigation -->
     <header class="nav-wrap">
       <nav class="nav" aria-label="Primary">
         <a href="#top" class="brand">
-          <img src="assets/juno-mascot.png" alt="" class="brand-mark" width="28" height="28" />
+          <span class="brand-mark-wrap">
+            <img src="assets/juno-mascot.png" alt="" class="brand-mark light-only" width="24" height="24" />
+            <img src="assets/juno-mascot-light.png" alt="" class="brand-mark dark-only" width="24" height="24" />
+          </span>
           <span class="brand-name">Juno</span>
           <span class="brand-version">v0.1.0</span>
         </a>
@@ -39,11 +44,41 @@
           <a href="#how-it-works">How it works</a>
           <a href="#states">Voice &amp; States</a>
           <a href="#capabilities">Capabilities</a>
+          <a href="#compare">Compare</a>
           <a href="#security">Security</a>
           <a href="#faq">FAQ</a>
         </div>
 
         <div class="nav-actions">
+          <button
+            type="button"
+            class="icon-btn"
+            id="theme-toggle"
+            aria-label="Toggle light and dark theme"
+            title="Toggle theme"
+          >
+            <svg viewBox="0 0 24 24" class="icon sun-icon" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"
+              />
+            </svg>
+            <svg viewBox="0 0 24 24" class="icon moon-icon" aria-hidden="true">
+              <path
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"
+              />
+            </svg>
+          </button>
+
           <a
             href="https://github.com/whozzdrew/Juno"
             target="_blank"
@@ -56,15 +91,16 @@
                 d="M12 .5a12 12 0 0 0-3.79 23.39c.6.11.82-.26.82-.58v-2.05c-3.34.73-4.04-1.61-4.04-1.61a3.18 3.18 0 0 0-1.33-1.75c-1.09-.74.08-.73.08-.73a2.52 2.52 0 0 1 1.84 1.24 2.56 2.56 0 0 0 3.5 1 2.56 2.56 0 0 1 .76-1.61c-2.67-.3-5.47-1.33-5.47-5.93a4.64 4.64 0 0 1 1.24-3.22 4.3 4.3 0 0 1 .12-3.18s1-.32 3.3 1.23a11.38 11.38 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23a4.3 4.3 0 0 1 .12 3.18 4.64 4.64 0 0 1 1.24 3.22c0 4.61-2.81 5.63-5.48 5.92a2.86 2.86 0 0 1 .82 2.23v3.3c0 .32.22.7.83.58A12 12 0 0 0 12 .5Z"
               />
             </svg>
-            <span>GitHub</span>
+            <span class="hide-sm">GitHub</span>
           </a>
+
           <a
             href="https://github.com/whozzdrew/Juno/releases"
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-primary"
           >
-            Download for Mac
+            Download
           </a>
         </div>
       </nav>
@@ -73,33 +109,54 @@
     <main id="top">
       <!-- Hero Section -->
       <section class="hero">
-        <div class="hero-sky" aria-hidden="true"></div>
+        <div class="hero-backdrop" aria-hidden="true">
+          <div class="sky-orb orb-1"></div>
+          <div class="sky-orb orb-2"></div>
+          <div class="sky-orb orb-3"></div>
+          <div class="hero-grid-lines"></div>
+        </div>
+
         <div class="container hero-inner">
-          <div class="hero-mascot-wrap">
-            <div class="mascot-halo" aria-hidden="true"></div>
+          <div class="hero-mascot-stage" id="hero-mascot-stage">
+            <div class="mascot-ring ring-outer" aria-hidden="true"></div>
+            <div class="mascot-ring ring-inner" aria-hidden="true"></div>
             <img
               src="assets/juno-mascot.png"
               alt="Juno mascot"
-              class="hero-mascot"
-              id="hero-mascot"
-              width="144"
-              height="144"
+              class="hero-mascot light-only"
+              width="132"
+              height="132"
+            />
+            <img
+              src="assets/juno-mascot-light.png"
+              alt="Juno mascot"
+              class="hero-mascot dark-only"
+              width="132"
+              height="132"
             />
           </div>
 
-          <div class="hero-pill-badge">
+          <a
+            href="https://github.com/whozzdrew/Juno/releases"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="release-chip"
+          >
             <span class="dot-live" aria-hidden="true"></span>
-            Open-source macOS AI workspace · Local SQLite + Keychain · MIT
-          </div>
+            <span>Juno v0.1.0 is out</span>
+            <span class="chip-sep">·</span>
+            <span class="chip-muted">Open-source macOS · MIT</span>
+            <span class="chip-arrow" aria-hidden="true">→</span>
+          </a>
 
           <h1 class="hero-title">
             Talk. <span class="serif-italic">Think.</span> Ship.
           </h1>
 
           <p class="hero-subtitle">
-            Juno is a free, local-first AI desktop assistant for Mac. Hold <kbd>Fn</kbd> to talk,
-            orchestrate multi-agent swarms, control your screen and browser with explicit
-            approvals, and run Claude, GPT, Gemini, or local Ollama.
+            The free, local-first AI desktop assistant for Mac. Hold <kbd>Fn</kbd> to talk, run
+            parallel agent swarms, control your screen and browser with explicit approvals, and
+            bring Claude, GPT, Gemini, or local Ollama.
           </p>
 
           <div class="hero-ctas">
@@ -107,7 +164,7 @@
               href="https://github.com/whozzdrew/Juno/releases"
               target="_blank"
               rel="noopener noreferrer"
-              class="btn btn-primary btn-lg"
+              class="btn btn-primary btn-xl"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" class="icon">
                 <path
@@ -120,101 +177,161 @@
                 />
               </svg>
               <span>Download Juno.dmg</span>
-              <span class="btn-sub">Apple Silicon</span>
+              <span class="btn-sub">macOS arm64</span>
             </a>
             <a
               href="https://github.com/whozzdrew/Juno"
               target="_blank"
               rel="noopener noreferrer"
-              class="btn btn-secondary btn-lg"
+              class="btn btn-secondary btn-xl"
             >
-              View source on GitHub
+              View on GitHub
             </a>
           </div>
 
-          <p class="hero-meta">
-            macOS 14.0+ (arm64) · Built with Rust, Tauri 2 &amp; React 19 · Zero telemetry
-          </p>
+          <div class="hero-trust">
+            <span>macOS 14.0+ Apple Silicon</span>
+            <span class="trust-dot">·</span>
+            <span>Rust + Tauri 2 + SQLite WAL</span>
+            <span class="trust-dot">·</span>
+            <span>Keys stay in macOS Keychain</span>
+          </div>
 
-          <!-- Interactive macOS Desktop Stage -->
-          <div class="stage-shell" aria-label="Interactive Juno desktop preview">
-            <div class="stage-chrome">
-              <div class="traffic-lights" aria-hidden="true">
-                <span class="tl red"></span>
-                <span class="tl yellow"></span>
-                <span class="tl green"></span>
-              </div>
-              <div class="stage-tabs" role="tablist" aria-label="Preview scenarios">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="true"
-                  class="stage-tab active"
-                  data-scenario="voice"
-                >
-                  Voice Pill
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="false"
-                  class="stage-tab"
-                  data-scenario="swarm"
-                >
-                  Agent Swarm
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="false"
-                  class="stage-tab"
-                  data-scenario="computer"
-                >
-                  Computer Control
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected="false"
-                  class="stage-tab"
-                  data-scenario="approval"
-                >
-                  Approval Gate
-                </button>
-              </div>
-              <div class="stage-tag">Interactive preview</div>
+          <!-- Authentic Interactive macOS Desktop Stage -->
+          <div class="mac-stage" aria-label="Interactive Juno macOS desktop preview">
+            <!-- Scenario Selector Bar above desktop -->
+            <div class="stage-switcher" role="tablist" aria-label="Interactive Juno modes">
+              <button
+                type="button"
+                role="tab"
+                aria-selected="true"
+                class="switcher-btn active"
+                data-scenario="voice"
+              >
+                <span class="sw-dot"></span>Voice Pill
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="switcher-btn"
+                data-scenario="swarm"
+              >
+                <span class="sw-dot"></span>Agent Swarm
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="switcher-btn"
+                data-scenario="computer"
+              >
+                <span class="sw-dot"></span>Computer Control
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected="false"
+                class="switcher-btn"
+                data-scenario="approval"
+              >
+                <span class="sw-dot"></span>Approval Gate
+              </button>
             </div>
 
-            <div class="stage-body">
-              <div class="stage-desktop">
-                <div class="stage-card" id="stage-card">
-                  <!-- Populated cleanly by app.js -->
+            <!-- macOS Wallpaper Canvas -->
+            <div class="mac-wallpaper">
+              <!-- Authentic Translucent macOS Menu Bar -->
+              <div class="mac-menubar" aria-hidden="true">
+                <div class="mb-left">
+                  <span class="mb-apple"></span>
+                  <strong>Juno</strong>
+                  <span>File</span>
+                  <span>Edit</span>
+                  <span>Agents</span>
+                  <span>Window</span>
+                </div>
+                <div class="mb-right">
+                  <span class="mb-tray">
+                    <img src="assets/juno-mascot-light.png" alt="" width="14" height="14" />
+                    <span class="mb-tray-dot"></span>
+                  </span>
+                  <span class="mb-mono" id="mac-clock">9:41 AM</span>
+                </div>
+              </div>
+
+              <!-- Real Juno App Window inside the macOS Desktop -->
+              <div class="juno-window">
+                <div class="jw-titlebar">
+                  <div class="traffic-lights" aria-hidden="true">
+                    <span class="tl red"></span>
+                    <span class="tl yellow"></span>
+                    <span class="tl green"></span>
+                  </div>
+                  <div class="jw-title-pill" id="jw-title-pill">Juno · Voice Session</div>
+                  <div class="jw-status-badge" id="jw-status-badge">SQLite WAL · Ready</div>
                 </div>
 
-                <!-- Floating WhisperFlow Voice Pill -->
-                <div class="voice-pill-dock">
-                  <button
-                    type="button"
-                    class="voice-pill"
-                    id="hero-voice-pill"
-                    aria-label="Toggle voice pill wave preview"
-                    title="Click to toggle idle / active voice wave"
-                  >
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                    <span class="vp-bar"></span>
-                  </button>
-                  <span class="voice-pill-hint" id="voice-pill-hint">
-                    Click pill · Hold <kbd>Fn</kbd> on Mac
-                  </span>
+                <div class="jw-layout">
+                  <!-- Mini Juno Sidebar -->
+                  <aside class="jw-sidebar" aria-hidden="true">
+                    <div class="jw-brand-row">
+                      <img src="assets/juno-mascot-light.png" alt="" width="18" height="18" />
+                      <span>Juno</span>
+                    </div>
+                    <div class="jw-nav-item" data-nav="voice">Chat &amp; Voice</div>
+                    <div class="jw-nav-item" data-nav="swarm">Swarms</div>
+                    <div class="jw-nav-item" data-nav="computer">Computer</div>
+                    <div class="jw-nav-item" data-nav="approval">Security</div>
+                    <div class="jw-nav-sep"></div>
+                    <div class="jw-nav-meta">7 Providers</div>
+                    <div class="jw-nav-meta">FTS5 Memory</div>
+                    <div class="jw-nav-meta">MCP · Skills</div>
+                  </aside>
+
+                  <!-- Dynamic Interactive Workspace Pane -->
+                  <div class="jw-main" id="jw-main">
+                    <!-- Rendered by app.js -->
+                  </div>
                 </div>
+              </div>
+
+              <!-- Click-through AI Cursor Overlay (shown in Computer Control scenario) -->
+              <div class="ai-cursor-overlay" id="ai-cursor-overlay" aria-hidden="true">
+                <svg viewBox="0 0 24 24" class="ai-cursor-svg">
+                  <path
+                    d="M4 3l7.2 17.5 2.5-6.4 6.4-2.5L4 3z"
+                    fill="#121212"
+                    stroke="#f4f1ea"
+                    stroke-width="1.6"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span class="ai-cursor-tag">Juno · Computer</span>
+              </div>
+
+              <!-- Floating WhisperFlow #121212 Voice Pill -->
+              <div class="voice-pill-dock">
+                <button
+                  type="button"
+                  class="voice-pill active"
+                  id="hero-voice-pill"
+                  aria-label="Toggle voice pill wave preview"
+                >
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                  <span class="vp-bar"></span>
+                </button>
+                <span class="voice-pill-caption" id="voice-pill-caption">
+                  Click pill to toggle idle / listening · Hold <kbd>Fn</kbd> on Mac
+                </span>
               </div>
             </div>
           </div>
@@ -222,13 +339,13 @@
       </section>
 
       <!-- Providers Strip -->
-      <section class="section providers-section">
+      <section class="section providers-section reveal">
         <div class="container">
-          <p class="eyebrow center">Bring your own keys or stay 100% local</p>
+          <p class="eyebrow center">Zero lock-in · Real streaming HTTP/SSE</p>
           <h2 class="section-title center">Works with the model you pick</h2>
           <p class="section-lead center">
-            Real streaming HTTP/SSE clients for seven providers—routed by capability, context
-            window, budget, and automatic fallback. API keys stay strictly in your macOS Keychain.
+            Connect any combination of cloud and local models. <code>ModelRouter</code> picks the
+            right model by capability, context window, budget, and automatic fallback.
           </p>
 
           <div class="provider-grid">
@@ -244,64 +361,74 @@
       </section>
 
       <!-- Four Steps -->
-      <section class="section" id="how-it-works">
+      <section class="section reveal" id="how-it-works">
         <div class="container">
           <p class="eyebrow">How Juno works</p>
           <h2 class="section-title">From your voice to action, in four steps</h2>
 
           <div class="steps-grid">
             <article class="step-card">
-              <span class="step-num">01</span>
+              <div class="step-top">
+                <span class="step-num">01</span>
+                <span class="step-tag">CGEventTap</span>
+              </div>
               <h3>Hold Fn &amp; talk</h3>
               <p>
-                A global macOS <code>CGEventTap</code> wakes Juno's floating WhisperFlow pill.
-                10-band Goertzel DSP drives real wave bars from your mic—zero fake animation.
+                A global macOS listener wakes Juno's floating WhisperFlow pill. 10-band Goertzel
+                DSP drives real vertical bars from your mic—zero fake animation.
               </p>
             </article>
 
             <article class="step-card">
-              <span class="step-num">02</span>
+              <div class="step-top">
+                <span class="step-num">02</span>
+                <span class="step-tag">ModelRouter</span>
+              </div>
               <h3>Juno routes &amp; plans</h3>
               <p>
-                <code>ModelRouter</code> picks the best model for the job, retrieves FTS5 local
-                memory, and spins up a single agent, a DAG swarm, or a 20-node visual chain.
+                Retrieves FTS5 local memory, selects the best model for the task, and spins up a
+                single agent, a parallel DAG swarm, or a 20-node visual chain.
               </p>
             </article>
 
             <article class="step-card">
-              <span class="step-num">03</span>
+              <div class="step-top">
+                <span class="step-num">03</span>
+                <span class="step-tag">MCP &amp; Native</span>
+              </div>
               <h3>Tools &amp; screen act</h3>
               <p>
-                Agents call MCP servers, extract DOM from isolated browser profiles, run terminal
-                commands, generate real <code>.xlsx</code>/<code>.pdf</code> files, or drive macOS
-                with a click-through AI cursor.
+                Calls STDIO/HTTP MCP tools, extracts DOM from isolated browser profiles, builds real
+                <code>.xlsx</code>/<code>.pdf</code> files, or controls macOS with an AI cursor.
               </p>
             </article>
 
             <article class="step-card">
-              <span class="step-num">04</span>
+              <div class="step-top">
+                <span class="step-num">04</span>
+                <span class="step-tag">ApprovalQueue</span>
+              </div>
               <h3>You stay in charge</h3>
               <p>
-                Sending messages, deletes, untrusted scripts, and form submits pause in the
-                <code>ApprovalQueue</code>. Every action is recorded in a SHA-256 hash-chained
-                SQLite audit log.
+                Sending messages, deletes, untrusted scripts, and form submits pause for your
+                approval. Every action is written to a SHA-256 hash-chained audit log.
               </p>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- Always Know What It's Doing (Live States) -->
-      <section class="section states-section" id="states">
+      <!-- Live Presence States -->
+      <section class="section reveal" id="states">
         <div class="container">
-          <div class="states-layout">
+          <div class="states-card">
             <div class="states-copy">
-              <p class="eyebrow">Real-time presence</p>
+              <p class="eyebrow">Truthful presence</p>
               <h2 class="section-title">Always know what Juno is doing</h2>
               <p class="section-lead">
-                Every agent and voice session broadcasts truthful presence states over Rust's
-                <code>EventBus</code>. Click any state to inspect how Juno communicates—never
-                silently activating your mic or taking hidden actions.
+                Every agent and voice session broadcasts live state over Rust's
+                <code>EventBus</code>. Juno never activates your microphone silently or hides what
+                it is executing.
               </p>
 
               <div class="state-buttons" role="tablist" aria-label="Juno presence states">
@@ -318,18 +445,28 @@
               </div>
             </div>
 
-            <div class="state-showcase" id="state-showcase">
+            <div class="state-showcase">
+              <div class="state-orb" id="state-orb" aria-hidden="true"></div>
               <div class="state-visual">
                 <img
                   src="assets/juno-mascot.png"
-                  alt="Juno mascot presence indicator"
-                  class="state-mascot"
-                  id="state-mascot"
-                  width="96"
-                  height="96"
+                  alt="Juno presence mascot"
+                  class="state-mascot light-only"
+                  id="state-mascot-light"
+                  width="88"
+                  height="88"
+                />
+                <img
+                  src="assets/juno-mascot-light.png"
+                  alt="Juno presence mascot"
+                  class="state-mascot dark-only"
+                  id="state-mascot-dark"
+                  width="88"
+                  height="88"
                 />
                 <span class="state-badge" id="state-badge">Idle</span>
               </div>
+
               <div class="state-pill-preview">
                 <div class="voice-pill sm" id="state-voice-pill" aria-hidden="true">
                   <span class="vp-bar"></span>
@@ -344,10 +481,11 @@
                   <span class="vp-bar"></span>
                 </div>
               </div>
+
               <h3 class="state-heading" id="state-heading">Ready in the menu bar</h3>
               <p class="state-desc" id="state-desc">
-                10 quiet gray dots inside the #121212 stadium pill. Zero microphone capture until you
-                hold Fn or toggle voice mode.
+                10 quiet gray dots inside the #121212 stadium pill. Zero microphone capture until
+                you hold Fn or toggle voice mode.
               </p>
             </div>
           </div>
@@ -355,12 +493,12 @@
       </section>
 
       <!-- Capabilities Bento + 7 Built-in Agents -->
-      <section class="section" id="capabilities">
+      <section class="section reveal" id="capabilities">
         <div class="container">
-          <p class="eyebrow">All 16 workspaces shipped</p>
-          <h2 class="section-title">What you can ask Juno to do</h2>
+          <p class="eyebrow">All 16 workspaces shipped in v0.1.0</p>
+          <h2 class="section-title">Everything you need in one native Mac app</h2>
           <p class="section-lead">
-            Not a thin chat wrapper. Juno pairs a pure-Rust SQLite core with 7 editable specialist
+            Not a thin web wrapper. Juno pairs a pure-Rust SQLite core with 7 editable specialist
             agents, visual chains, computer control, browser isolation, MCP, and productivity tools.
           </p>
 
@@ -376,73 +514,162 @@
 
           <div class="bento-grid">
             <article class="bento-card bento-wide">
-              <span class="bento-kicker">Chat, Memory &amp; Projects</span>
-              <h3>Streaming chat with branching, model compare &amp; FTS5 memory</h3>
+              <div class="bento-meta">
+                <span class="bento-kicker">Chat, Memory &amp; Projects</span>
+                <span class="bento-pill">FTS5 + Branching</span>
+              </div>
+              <h3>Streaming chat with branching, model compare &amp; editable memory</h3>
               <p>
-                Edit any message, branch conversations, compare models side-by-side, attach images,
+                Edit any message, fork conversations, compare models side-by-side, attach images,
                 PDFs, and code, and inspect confirmed vs. estimated token costs.
               </p>
+              <div class="mini-ui mini-chat" aria-hidden="true">
+                <div class="mc-bubble user">Compare Claude 3.7 vs local Qwen on this diff</div>
+                <div class="mc-split">
+                  <div class="mc-col"><strong>Claude</strong> · 412 tok · confirmed</div>
+                  <div class="mc-col"><strong>Ollama</strong> · 389 tok · $0.00 local</div>
+                </div>
+              </div>
             </article>
 
             <article class="bento-card">
-              <span class="bento-kicker">Swarms &amp; Visual Chains</span>
-              <h3>Parallel DAG swarms &amp; 20-node React Flow chains</h3>
+              <div class="bento-meta">
+                <span class="bento-kicker">Swarms &amp; Chains</span>
+                <span class="bento-pill">20 Nodes</span>
+              </div>
+              <h3>DAG swarms &amp; visual chain builder</h3>
               <p>
-                Run dependent agent waves with Agent Rooms, retries, budgets, and natural-language
-                chain generation.
+                Parallel agent waves with Agent Rooms, retries, budgets, and natural-language chain
+                generation.
+              </p>
+              <div class="mini-ui mini-chain" aria-hidden="true">
+                <span class="mc-node">Trigger</span>
+                <span class="mc-arrow">→</span>
+                <span class="mc-node">Agent</span>
+                <span class="mc-arrow">→</span>
+                <span class="mc-node accent">Approve</span>
+              </div>
+            </article>
+
+            <article class="bento-card">
+              <div class="bento-meta">
+                <span class="bento-kicker">Computer Control</span>
+                <span class="bento-pill">Esc Takeover</span>
+              </div>
+              <h3>Screen &amp; input with click-through AI cursor</h3>
+              <p>
+                Capture displays, inspect windows, and synthesize clicks via <code>CGEvent</code>
+                with instant user takeover.
               </p>
             </article>
 
             <article class="bento-card">
-              <span class="bento-kicker">Computer Control</span>
-              <h3>Native macOS screen &amp; input with instant panic takeover</h3>
+              <div class="bento-meta">
+                <span class="bento-kicker">Isolated Browser</span>
+                <span class="bento-pill">Zero IPC</span>
+              </div>
+              <h3>Multi-tab profiles isolated from host</h3>
               <p>
-                Capture screens, inspect windows, and synthesize clicks via <code>CGEvent</code>
-                with a click-through AI cursor overlay and one-key stop.
+                Separate <code>browser</code> domain, HTTP(S)-only guards, untrusted DOM framing,
+                and form-submit approvals.
               </p>
             </article>
 
             <article class="bento-card">
-              <span class="bento-kicker">Isolated Browser</span>
-              <h3>Multi-tab profiles with zero privileged IPC on web pages</h3>
+              <div class="bento-meta">
+                <span class="bento-kicker">MCP &amp; SKILL.md</span>
+                <span class="bento-pill">Review Gate</span>
+              </div>
+              <h3>STDIO + HTTP MCP &amp; untrusted skill review</h3>
               <p>
-                Separate <code>browser</code> permission domain, HTTP(S)-only guards, DOM
-                extraction wrapped in <code>frame_untrusted</code>, and form-submit approvals.
-              </p>
-            </article>
-
-            <article class="bento-card">
-              <span class="bento-kicker">MCP, SKILL.md &amp; DevEnv</span>
-              <h3>STDIO + HTTP MCP servers, untrusted skill review &amp; Git</h3>
-              <p>
-                Discover MCP tools, review imported <code>SKILL.md</code> packages before enabling,
-                parse OpenAPI specs, and run approval-gated terminal tasks.
+                Discover MCP tools, inspect imported <code>SKILL.md</code> bundles before enabling,
+                and run approval-gated DevEnv commands.
               </p>
             </article>
 
             <article class="bento-card bento-wide">
-              <span class="bento-kicker">Productivity &amp; Creative Studio</span>
-              <h3>Secretary, cited Research, real .xlsx / .pdf files &amp; Automation</h3>
+              <div class="bento-meta">
+                <span class="bento-kicker">Productivity &amp; Creative Studio</span>
+                <span class="bento-pill">.xlsx · .pdf · .svg</span>
+              </div>
+              <h3>Secretary, DB-cited Research, real file exports &amp; Automation</h3>
               <p>
-                Manage tasks, calendar, notes, and daily briefings; enforce real DB-backed source
-                citations; export verified <code>.xlsx</code> (ExcelJS), <code>.pdf</code>, and
-                <code>.svg</code> files; and run local versioned workflows.
+                Tasks, calendar, notes, and daily briefings; SQLite-enforced research citations
+                (never invented); verified <code>.xlsx</code> (ExcelJS), <code>.pdf</code>, and
+                <code>.svg</code> files with SHA-256 checksums; and versioned local workflows.
               </p>
+              <div class="mini-ui mini-files" aria-hidden="true">
+                <span class="mf-chip">Q4-Budget.xlsx · SHA-256 ✓</span>
+                <span class="mf-chip">Architecture.pdf · Verified</span>
+                <span class="mf-chip">Daily-Briefing.md · Local</span>
+              </div>
             </article>
           </div>
         </div>
       </section>
 
+      <!-- Comparison Table (Freefall-style clarity) -->
+      <section class="section reveal" id="compare">
+        <div class="container">
+          <p class="eyebrow center">Why local-first matters</p>
+          <h2 class="section-title center">Juno vs. cloud-only assistants</h2>
+
+          <div class="compare-table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Capability</th>
+                  <th class="col-juno">Juno (v0.1.0)</th>
+                  <th>Cloud-only assistants</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Model choice</td>
+                  <td class="col-juno">7 providers + local Ollama</td>
+                  <td>Single vendor lock-in</td>
+                </tr>
+                <tr>
+                  <td>Where data &amp; memory live</td>
+                  <td class="col-juno">Local SQLite WAL + FTS5</td>
+                  <td>Remote vendor servers</td>
+                </tr>
+                <tr>
+                  <td>API keys &amp; OAuth tokens</td>
+                  <td class="col-juno">macOS Keychain only</td>
+                  <td>Cloud-stored or session cookies</td>
+                </tr>
+                <tr>
+                  <td>Sensitive action safety</td>
+                  <td class="col-juno">ApprovalQueue + SHA-256 audit chain</td>
+                  <td>Opaque execution</td>
+                </tr>
+                <tr>
+                  <td>Voice + Screen + Browser + MCP</td>
+                  <td class="col-juno">All native in one Rust/Tauri app</td>
+                  <td>Fragmented plugins or subscriptions</td>
+                </tr>
+                <tr>
+                  <td>Price &amp; license</td>
+                  <td class="col-juno">Free · MIT Open Source</td>
+                  <td>$20–$200/month</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- Security & Local-First -->
-      <section class="section security-section" id="security">
+      <section class="section reveal" id="security">
         <div class="container">
           <div class="security-panel">
             <div class="security-head">
               <p class="eyebrow">Built in the open · Security first</p>
               <h2 class="section-title">Local-first by architecture, not marketing</h2>
               <p class="section-lead">
-                Everything lives in your local SQLite WAL database and macOS Keychain. Export your
-                entire workspace as secret-free JSON or wipe it cleanly anytime.
+                Zero Juno cloud servers and zero telemetry. Export your entire workspace as
+                secret-free JSON or wipe it cleanly anytime from Settings → Storage.
               </p>
             </div>
 
@@ -450,8 +677,8 @@
               <div class="sec-item">
                 <h3>macOS Keychain Secrets</h3>
                 <p>
-                  API keys, OAuth tokens, and local API Bearer tokens are stored in
-                  <code>Security.framework</code>—never written to SQLite, logs, or the renderer.
+                  API keys, OAuth tokens, and local API Bearer tokens live in
+                  <code>Security.framework</code>—never written to SQLite, logs, or the frontend.
                 </p>
               </div>
               <div class="sec-item">
@@ -473,13 +700,22 @@
                 <h3>SHA-256 Hash-Chained Audit</h3>
                 <p>
                   Append-only SQLite audit log with <code>BEFORE UPDATE/DELETE</code> triggers and
-                  instant integrity verification via UI or <code>juno audit-verify</code>.
+                  instant verification in-app or via <code>juno audit-verify</code>.
                 </p>
               </div>
             </div>
 
             <div class="cli-strip">
-              <div class="cli-label">Also includes a local-first CLI &amp; 127.0.0.1 API</div>
+              <div class="cli-top">
+                <span class="cli-label">Includes a local-first CLI &amp; 127.0.0.1 Bearer API</span>
+                <button
+                  type="button"
+                  class="copy-btn"
+                  data-copy="juno status && juno audit-verify && juno export > backup.json"
+                >
+                  Copy
+                </button>
+              </div>
               <pre><code>$ juno status &amp;&amp; juno audit-verify &amp;&amp; juno export &gt; backup.json</code></pre>
             </div>
           </div>
@@ -487,7 +723,7 @@
       </section>
 
       <!-- FAQ -->
-      <section class="section" id="faq">
+      <section class="section reveal" id="faq">
         <div class="container faq-wrap">
           <p class="eyebrow center">Honest details</p>
           <h2 class="section-title center">Questions, answered</h2>
@@ -496,9 +732,9 @@
             <details class="faq-item" open>
               <summary>Is Juno really free and open source?</summary>
               <p>
-                Yes. Juno is MIT-licensed and built in the open on GitHub. You bring your own model
-                API keys (OpenAI, Anthropic, Gemini, OpenRouter, NVIDIA NIM) or run models for free
-                locally via Ollama.
+                Yes. Juno is MIT-licensed and built in the open on GitHub. Bring your own API keys
+                (OpenAI, Anthropic, Gemini, OpenRouter, NVIDIA NIM) or run models for free locally
+                via Ollama.
               </p>
             </details>
 
@@ -507,37 +743,38 @@
               <p>
                 CI builds ad-hoc signed Apple Silicon <code>.dmg</code> bundles. Drag
                 <strong>Juno.app</strong> into <code>/Applications</code>, try opening it once,
-                then open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>
-                (or run <code>xattr -dr com.apple.quarantine /Applications/Juno.app</code>).
+                then open <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>,
+                or run:
               </p>
+              <div class="inline-cmd">
+                <code>xattr -dr com.apple.quarantine /Applications/Juno.app</code>
+                <button
+                  type="button"
+                  class="copy-btn sm"
+                  data-copy="xattr -dr com.apple.quarantine /Applications/Juno.app"
+                >
+                  Copy
+                </button>
+              </div>
             </details>
 
             <details class="faq-item">
               <summary>Which macOS permissions does Juno ask for?</summary>
               <p>
-                Only what you enable: <strong>Microphone</strong> and
+                Only what you turn on: <strong>Microphone</strong> and
                 <strong>Input Monitoring</strong> for <code>Fn</code> push-to-talk;
                 <strong>Screen Recording</strong>, <strong>Accessibility</strong>, and
-                <strong>Apple Events</strong> if you turn on Computer Control. Chat, agents,
-                memory, research, and Creative Studio work with zero extra OS permissions.
-              </p>
-            </details>
-
-            <details class="faq-item">
-              <summary>Does Juno send my data to any Juno cloud server?</summary>
-              <p>
-                No. There is no Juno cloud backend and zero analytics telemetry. Requests only go
-                directly from your Mac to the AI providers, MCP servers, or websites you explicitly
-                configure.
+                <strong>Apple Events</strong> if you enable Computer Control. Chat, agents, memory,
+                research, and Creative Studio work with zero extra OS permissions.
               </p>
             </details>
 
             <details class="faq-item">
               <summary>Can I run Juno completely offline?</summary>
               <p>
-                Yes. Point Juno at a local <strong>Ollama</strong> instance (or any local
-                OpenAI-compatible server), use macOS built-in <code>AVSpeechSynthesizer</code>
-                voices, and keep all chat, memory, projects, tasks, and notes 100% on-device.
+                Yes. Point Juno at a local <strong>Ollama</strong> server, use macOS built-in
+                <code>AVSpeechSynthesizer</code> voices, and keep all chat, memory, projects, tasks,
+                and notes 100% on-device.
               </p>
             </details>
           </div>
@@ -545,15 +782,16 @@
       </section>
 
       <!-- Final CTA -->
-      <section class="section final-cta-section">
+      <section class="section final-cta-section reveal">
         <div class="container">
           <div class="final-cta-card">
+            <div class="final-glow" aria-hidden="true"></div>
             <img
               src="assets/juno-mascot-light.png"
               alt="Juno mascot"
               class="final-mascot"
-              width="72"
-              height="72"
+              width="76"
+              height="76"
             />
             <h2>Your Mac, with a mind of its own.</h2>
             <p>
@@ -565,7 +803,7 @@
                 href="https://github.com/whozzdrew/Juno/releases"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-light btn-lg"
+                class="btn btn-light btn-xl"
               >
                 Download Juno.dmg
               </a>
@@ -573,7 +811,7 @@
                 href="https://github.com/whozzdrew/Juno"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="btn btn-dark-outline btn-lg"
+                class="btn btn-dark-outline btn-xl"
               >
                 Star on GitHub
               </a>
@@ -586,7 +824,8 @@
     <footer class="footer">
       <div class="container footer-inner">
         <div class="footer-left">
-          <img src="assets/juno-mascot.png" alt="" width="22" height="22" />
+          <img src="assets/juno-mascot.png" alt="" class="light-only" width="20" height="20" />
+          <img src="assets/juno-mascot-light.png" alt="" class="dark-only" width="20" height="20" />
           <span><strong>Juno</strong> · Local-first AI assistant for macOS</span>
         </div>
         <div class="footer-links">
