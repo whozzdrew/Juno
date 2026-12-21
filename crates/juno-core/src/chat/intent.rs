@@ -160,16 +160,16 @@ pub fn slash_commands_catalog() -> Vec<SlashCommandMeta> {
         },
         SlashCommandMeta {
             command: "/research".to_owned(),
-            description: "Launch cited deep research (Phase 9)".to_owned(),
+            description: "Launch cited deep research".to_owned(),
             phase: 9,
-            active_now: false,
+            active_now: true,
             target_nav: Some("research".to_owned()),
         },
         SlashCommandMeta {
             command: "/workflows".to_owned(),
-            description: "Open Automation Studio (Phase 9)".to_owned(),
+            description: "Open Automation Studio".to_owned(),
             phase: 9,
-            active_now: false,
+            active_now: true,
             target_nav: Some("workflows".to_owned()),
         },
     ]

@@ -94,14 +94,10 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Workflows",
     group: "Orchestration",
     phase: 9,
-    built: false,
+    built: true,
     summary:
       "Automation Studio for versioned, scheduled, and trigger-driven background workflows.",
-    plannedCapabilities: [
-      "Manual, cron, webhook, and event triggers with immutable version snapshots",
-      "Pause, resume, retry policies, and full step execution history",
-      "Honest sleep/quit disclosures when macOS suspends background execution",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "computer",
@@ -128,42 +124,30 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: "Communications",
     group: "Operate",
     phase: 9,
-    built: false,
+    built: true,
     summary:
       "Personal secretary inbox, drafts, tasks, calendar, reminders, and contacts with approval-gated sending.",
-    plannedCapabilities: [
-      "Local-first tasks, calendar (ICS/optional CalDAV), reminders, notes, and contacts",
-      "Connectors for Gmail, Outlook, Telegram, Discord, IMAP/SMTP, and WhatsApp Business",
-      "Mandatory approval queue before sending any outbound message by default",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "research",
     label: "Research",
     group: "Knowledge",
     phase: 9,
-    built: false,
+    built: true,
     summary:
       "Multi-source deep research distinguishing verified sourced facts from assumptions with saved citations.",
-    plannedCapabilities: [
-      "Pluggable search providers (Brave, Tavily, SearXNG, custom) with zero fake results",
-      "SQL-enforced fact-vs-assumption ledger requiring real source IDs for facts",
-      "Saved sources, PDF/document extraction, comparisons, and knowledge graphs",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "creative",
     label: "Creative Studio",
     group: "Knowledge",
     phase: 9,
-    built: false,
+    built: true,
     summary:
       "Real local document, spreadsheet, presentation, diagram, chart, and audio artifact generation.",
-    plannedCapabilities: [
-      "Generate and verify real Markdown, HTML, PDF, DOCX, XLSX (via exceljs), CSV, and PPTX files",
-      "Mermaid/SVG diagrams, charts, STT transcription, and TTS voice exports",
-      "Download and reveal controls enabled only when verified files exist on disk",
-    ],
+    plannedCapabilities: [],
   },
   {
     id: "skills_mcp",

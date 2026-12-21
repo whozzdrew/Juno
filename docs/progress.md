@@ -146,3 +146,23 @@
 
 **Remaining limitations:**
 - When Docker is not installed on the host, code execution honestly reports `restricted_host` mode and requires explicit `ApprovalQueue` confirmation.
+
+## M9 — Productivity Suite: Secretary, Communications, Research, Creative & Automation Studio (2026-12-21)
+
+**What works:**
+- Forward-only checksummed migration `0010_p9_productivity.sql` (`tasks`, `calendar_events`, `reminders`, `notes`, `contacts`, `comm_accounts`, `comm_messages`, `research_sessions`, `research_sources`, `research_claims` with SQLite `CHECK (claim_kind != 'sourced_fact' OR source_id IS NOT NULL)`, `creative_artifacts`, `workflows`, `workflow_versions`, `workflow_runs`).
+- Pure-Rust `ProductivityService` (`crates/juno-core/src/productivity/`):
+  - Secretary: tasks, calendar events, notes, contacts, and real SQLite-computed Daily Briefing.
+  - Communications: official OAuth/API account registration (tokens in Keychain only) and mandatory `ApprovalQueue` gate (`ApprovalCategory::SendingMessages`) before sending any outbound message.
+  - Research Engine: real HTTP(S) URL fetching & SHA-256 hashing via `BrowserService` + DB-enforced cited claims (never-invented citations).
+  - Creative Studio: atomic on-disk verification + SHA-256 checksums for real `.xlsx` (via `exceljs`), `.pdf` (via `jspdf`), `.svg`, `.csv`, `.md`, `.html` artifacts.
+  - Automation Studio: versioned workflows (`workflow_versions`), manual/cron/event triggers, run history, and honest macOS sleep/quit disclosure.
+- All 16 navigation areas, all 17 settings sections, and all 12 slash commands (`/research`, `/workflows`) are now live.
+
+**What's tested:**
+- Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (`30/30` incl. `src/test/m9.test.tsx`), `npm run build`.
+- Rust (`crates/juno-core/tests/m9_productivity_tests.rs`): tasks/briefing, approval-gated outbound comms, DB-enforced research citations against a local HTTP server, verified disk artifacts with SHA-256, and versioned workflow runs.
+
+**Remaining limitations:**
+- Local cron schedules run while Juno is open; macOS sleep or quitting the app pauses local timers until relaunch (disclosed honestly in Automation Studio).
+- External email/messaging delivery requires the user to configure official OAuth/Bot API tokens and approve each outbound message in Settings → Security.

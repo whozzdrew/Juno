@@ -15,6 +15,7 @@ pub mod memory;
 pub mod notifications;
 pub mod permissions;
 pub mod platform;
+pub mod productivity;
 pub mod projects;
 pub mod providers;
 pub mod recovery;
@@ -42,6 +43,7 @@ use crate::jobs::BackgroundJobRunner;
 use crate::memory::MemoryService;
 use crate::notifications::NotificationService;
 use crate::permissions::{ApprovalQueue, AuditLogger, PermissionManager};
+use crate::productivity::ProductivityService;
 use crate::projects::ProjectService;
 use crate::providers::ProviderManager;
 use crate::recovery::RecoveryReport;
@@ -115,6 +117,7 @@ pub struct JunoCore {
     pub computer: ComputerService,
     pub browser: BrowserService,
     pub ecosystem: EcosystemService,
+    pub productivity: ProductivityService,
     pub recovery: RecoveryReport,
 }
 
@@ -229,6 +232,16 @@ impl JunoCore {
             audit.clone(),
             events.clone(),
         );
+        let productivity = ProductivityService::new(
+            db.clone(),
+            files.clone(),
+            secrets.clone(),
+            redactor.clone(),
+            approvals.clone(),
+            audit.clone(),
+            browser.clone(),
+            events.clone(),
+        );
 
         let recovery = recovery::run_startup_recovery(&db, &approvals, &notifications, &events)?;
 
@@ -259,6 +272,7 @@ impl JunoCore {
             computer,
             browser,
             ecosystem,
+            productivity,
             recovery,
         })
     }

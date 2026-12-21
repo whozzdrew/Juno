@@ -1431,3 +1431,157 @@ export interface DevTraceRecord {
   status: string;
   created_at: string;
 }
+
+// ── Phase 9: Productivity Suite ───────────────────────────────────────────────
+
+export interface TaskRecord {
+  id: string;
+  project_id: string | null;
+  title: string;
+  description: string;
+  status: string;
+  priority: string;
+  due_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CalendarEventRecord {
+  id: string;
+  project_id: string | null;
+  title: string;
+  description: string;
+  location: string;
+  starts_at: string;
+  ends_at: string;
+  all_day: boolean;
+  created_at: string;
+}
+
+export interface NoteRecord {
+  id: string;
+  project_id: string | null;
+  title: string;
+  content: string;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContactRecord {
+  id: string;
+  name: string;
+  email: string;
+  handle: string;
+  organization: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface DailyBriefing {
+  generated_at: string;
+  open_tasks: TaskRecord[];
+  upcoming_events: CalendarEventRecord[];
+  pending_approvals: number;
+  summary_line: string;
+}
+
+export interface CommAccountRecord {
+  id: string;
+  provider: string;
+  display_name: string;
+  address: string;
+  has_secret: boolean;
+  enabled: boolean;
+  created_at: string;
+}
+
+export interface CommMessageRecord {
+  id: string;
+  account_id: string;
+  direction: string;
+  recipient: string;
+  subject: string;
+  body: string;
+  approval_id: string | null;
+  status: string;
+  created_at: string;
+}
+
+export interface ResearchSessionRecord {
+  id: string;
+  project_id: string | null;
+  topic: string;
+  summary: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResearchSourceRecord {
+  id: string;
+  session_id: string;
+  url: string;
+  title: string;
+  excerpt: string;
+  content_hash: string;
+  fetched_at: string;
+}
+
+export interface ResearchClaimRecord {
+  id: string;
+  session_id: string;
+  source_id: string | null;
+  claim_kind: "sourced_fact" | "hypothesis" | "synthesis" | string;
+  statement: string;
+  created_at: string;
+}
+
+export interface CreativeArtifactRecord {
+  id: string;
+  project_id: string | null;
+  kind: string;
+  title: string;
+  filename: string;
+  storage_rel_path: string;
+  mime_type: string;
+  size_bytes: number;
+  sha256: string;
+  created_at: string;
+}
+
+export interface SaveArtifactInput {
+  project_id: string | null;
+  kind: "markdown" | "html" | "csv" | "svg" | "xlsx" | "pdf" | "docx" | "pptx";
+  title: string;
+  filename: string;
+  mime_type: string;
+  content_base64: string;
+}
+
+export interface WorkflowRecord {
+  id: string;
+  project_id: string | null;
+  name: string;
+  description: string;
+  trigger_kind: "manual" | "cron" | "event" | string;
+  schedule_cron: string | null;
+  steps: Record<string, unknown>[];
+  current_version: number;
+  enabled: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowRunRecord {
+  id: string;
+  workflow_id: string;
+  version: number;
+  trigger_kind: string;
+  status: string;
+  output_summary: string;
+  error_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+}

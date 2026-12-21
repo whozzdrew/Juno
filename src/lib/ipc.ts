@@ -101,6 +101,20 @@ import type {
   McpToolRecord,
   RestCallResult,
   SkillRecord,
+  CalendarEventRecord,
+  CommAccountRecord,
+  CommMessageRecord,
+  ContactRecord,
+  CreativeArtifactRecord,
+  DailyBriefing,
+  NoteRecord,
+  ResearchClaimRecord,
+  ResearchSessionRecord,
+  ResearchSourceRecord,
+  SaveArtifactInput,
+  TaskRecord,
+  WorkflowRecord,
+  WorkflowRunRecord,
 } from "@/types/ipc";
 import { isTauriRuntime } from "@/lib/utils";
 
@@ -561,6 +575,112 @@ export const ipc = {
     call<DevCommandResult>("run_dev_command", { cwd, command, approved }),
   getGitStatus: (cwd: string) => call<GitStatusReport>("get_git_status", { cwd }),
   listDevTraces: (limit = 40) => call<DevTraceRecord[]>("list_dev_traces", { limit }),
+
+  // ── Phase 9: Productivity Suite ───────────────────────────────────────────
+  listTasks: () => call<TaskRecord[]>("list_tasks"),
+  createTask: (
+    title: string,
+    description?: string,
+    priority?: string,
+    dueAt?: string | null,
+    projectId?: string | null,
+  ) =>
+    call<TaskRecord>("create_task", {
+      title,
+      description: description ?? null,
+      priority: priority ?? null,
+      dueAt: dueAt ?? null,
+      projectId: projectId ?? null,
+    }),
+  updateTaskStatus: (id: string, status: string) =>
+    call<void>("update_task_status", { id, status }),
+  listCalendarEvents: () => call<CalendarEventRecord[]>("list_calendar_events"),
+  createCalendarEvent: (
+    title: string,
+    startsAt: string,
+    endsAt: string,
+    location?: string,
+    description?: string,
+  ) =>
+    call<CalendarEventRecord>("create_calendar_event", {
+      title,
+      startsAt,
+      endsAt,
+      location: location ?? null,
+      description: description ?? null,
+    }),
+  listNotes: () => call<NoteRecord[]>("list_notes"),
+  createNote: (title: string, content: string, tags: string[] = []) =>
+    call<NoteRecord>("create_note", { title, content, tags }),
+  listContacts: () => call<ContactRecord[]>("list_contacts"),
+  createContact: (name: string, email?: string, handle?: string, organization?: string) =>
+    call<ContactRecord>("create_contact", {
+      name,
+      email: email ?? null,
+      handle: handle ?? null,
+      organization: organization ?? null,
+    }),
+  getDailyBriefing: () => call<DailyBriefing>("get_daily_briefing"),
+  listCommAccounts: () => call<CommAccountRecord[]>("list_comm_accounts"),
+  addCommAccount: (
+    provider: string,
+    displayName: string,
+    address: string,
+    oauthOrApiToken?: string | null,
+  ) =>
+    call<CommAccountRecord>("add_comm_account", {
+      provider,
+      displayName,
+      address,
+      oauthOrApiToken: oauthOrApiToken ?? null,
+    }),
+  queueOutboundMessage: (
+    accountId: string,
+    recipient: string,
+    subject: string,
+    body: string,
+  ) => call<CommMessageRecord>("queue_outbound_message", { accountId, recipient, subject, body }),
+  listCommMessages: () => call<CommMessageRecord[]>("list_comm_messages"),
+  listResearchSessions: () => call<ResearchSessionRecord[]>("list_research_sessions"),
+  createResearchSession: (topic: string) =>
+    call<ResearchSessionRecord>("create_research_session", { topic }),
+  ingestResearchUrl: (sessionId: string, url: string) =>
+    call<ResearchSourceRecord>("ingest_research_url", { sessionId, url }),
+  addResearchClaim: (
+    sessionId: string,
+    sourceId: string | null,
+    claimKind: string,
+    statement: string,
+  ) => call<ResearchClaimRecord>("add_research_claim", { sessionId, sourceId, claimKind, statement }),
+  listResearchSources: (sessionId: string) =>
+    call<ResearchSourceRecord[]>("list_research_sources", { sessionId }),
+  listResearchClaims: (sessionId: string) =>
+    call<ResearchClaimRecord[]>("list_research_claims", { sessionId }),
+  saveCreativeArtifact: (input: SaveArtifactInput) =>
+    call<CreativeArtifactRecord>("save_creative_artifact", { input }),
+  listCreativeArtifacts: () => call<CreativeArtifactRecord[]>("list_creative_artifacts"),
+  listWorkflows: () => call<WorkflowRecord[]>("list_workflows"),
+  saveWorkflow: (
+    id: string | null,
+    name: string,
+    description: string,
+    triggerKind: string,
+    scheduleCron: string | null,
+    steps: Record<string, unknown>[],
+    enabled: boolean,
+  ) =>
+    call<WorkflowRecord>("save_workflow", {
+      id,
+      name,
+      description,
+      triggerKind,
+      scheduleCron,
+      steps,
+      enabled,
+    }),
+  runWorkflow: (workflowId: string) => call<WorkflowRunRecord>("run_workflow", { workflowId }),
+  listWorkflowRuns: (workflowId: string) =>
+    call<WorkflowRunRecord[]>("list_workflow_runs", { workflowId }),
   subscribeVoiceLevels: async (
     handler: (frame: VoiceLevelFrame) => void,
   ): Promise<UnlistenFn> => {

@@ -404,10 +404,10 @@ fn memory_projects_attachments_intent_and_slash_commands() {
             .active_now
     );
     assert!(
-        !cmds
-            .iter()
+        cmds.iter()
             .find(|c| c.command == "/research")
             .unwrap()
             .active_now
     );
+    assert!(cmds.iter().all(|c| c.active_now));
 }

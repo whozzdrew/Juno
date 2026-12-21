@@ -7,6 +7,7 @@ pub mod jobs;
 pub mod memory;
 pub mod notifications;
 pub mod orchestration;
+pub mod productivity;
 pub mod projects;
 pub mod providers;
 pub mod security;
