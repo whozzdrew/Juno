@@ -31,7 +31,7 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
     <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
 
-    <link rel="stylesheet" href="styles.css?v=5" />
+    <link rel="stylesheet" href="styles.css?v=6" />
   </head>
   <body>
     <!-- Clean Sticky Cream Header (exact freefall.run structure) -->
@@ -129,76 +129,82 @@
             </p>
           </div>
 
-          <!-- Clean Grokbot-style macOS Window inside the Sky Horizon -->
+          <!-- Full Interactive Juno App Demo inside the Sky Horizon -->
           <div class="hero-window-wrap hero-anim">
-            <div class="mac-win">
-              <aside class="mac-side">
-                <div class="mac-dots" aria-hidden="true">
-                  <span class="d-r"></span><span class="d-y"></span><span class="d-g"></span>
-                </div>
-                <div class="mac-search">
-                  <i data-lucide="search" class="ic-xs"></i>
-                  <span>Search</span>
-                </div>
-                <div class="thread-list" role="tablist" aria-label="Agent conversations">
-                  <button type="button" role="tab" aria-selected="true" class="t-row active" data-thread="atlas">
-                    <span class="t-av av-emerald">A</span>
-                    <span class="t-meta">
-                      <strong>Atlas <em>Now</em></strong>
-                      <span>Daily briefing &amp; tasks ready</span>
-                    </span>
-                  </button>
-                  <button type="button" role="tab" aria-selected="false" class="t-row" data-thread="nova">
-                    <span class="t-av av-amber">N</span>
-                    <span class="t-meta">
-                      <strong>Nova <em>2m</em></strong>
-                      <span>6 sources hashed &amp; cited</span>
-                    </span>
-                  </button>
-                  <button type="button" role="tab" aria-selected="false" class="t-row" data-thread="coder">
-                    <span class="t-av av-blue">C</span>
-                    <span class="t-meta">
-                      <strong>Coder <em>12m</em></strong>
-                      <span>MCP tools + cargo test green</span>
-                    </span>
-                  </button>
-                  <button type="button" role="tab" aria-selected="false" class="t-row" data-thread="echo">
-                    <span class="t-av av-violet">E</span>
-                    <span class="t-meta">
-                      <strong>Echo <em>1h</em></strong>
-                      <span>Draft waiting for approval</span>
-                    </span>
-                  </button>
-                </div>
-                <div class="mac-user">
-                  <img src="assets/juno-mascot.png" alt="" width="20" height="20" />
-                  <span>Local Workspace</span>
-                </div>
-              </aside>
-
-              <div class="mac-chat">
-                <div class="mac-chat-head">
-                  <div class="mac-chat-id">
-                    <span class="t-av sm av-emerald" id="chat-av">A</span>
-                    <strong id="chat-title">Atlas</strong>
+            <div class="demo-app" id="demo-app">
+              <!-- Minimal 5-item Juno Sidebar -->
+              <aside class="demo-sidebar">
+                <div class="demo-sb-top">
+                  <div class="mac-dots" aria-hidden="true">
+                    <span class="d-r"></span><span class="d-y"></span><span class="d-g"></span>
                   </div>
-                  <span class="mac-chat-meta" id="chat-meta">Local SQLite · Ready</span>
-                </div>
-
-                <div class="mac-chat-body" id="chat-body"></div>
-
-                <div class="mac-composer">
-                  <span class="comp-plus" aria-hidden="true"><i data-lucide="plus" class="ic-xs"></i></span>
-                  <span class="comp-ph" id="chat-ph">Message Atlas…</span>
                   <button
                     type="button"
-                    class="comp-mic"
-                    id="chat-mic-btn"
-                    aria-label="Toggle voice pill wave"
+                    class="demo-logo-btn"
+                    data-demo-nav="chat"
+                    aria-label="Juno Home"
                   >
-                    <i data-lucide="mic" class="ic-xs"></i>
+                    <span class="demo-pfp-slot" data-pfp="juno" data-size="30"></span>
                   </button>
                 </div>
+
+                <nav class="demo-nav" aria-label="Demo navigation">
+                  <button type="button" class="demo-nav-btn active" data-demo-nav="chat">
+                    <i data-lucide="message-circle" class="ic-xs"></i>
+                    <span>Chat</span>
+                  </button>
+                  <button type="button" class="demo-nav-btn" data-demo-nav="agents">
+                    <i data-lucide="bot" class="ic-xs"></i>
+                    <span>Agents</span>
+                  </button>
+                  <button type="button" class="demo-nav-btn" data-demo-nav="swarms">
+                    <i data-lucide="network" class="ic-xs"></i>
+                    <span>Swarms</span>
+                  </button>
+                  <button type="button" class="demo-nav-btn" data-demo-nav="workflows">
+                    <i data-lucide="workflow" class="ic-xs"></i>
+                    <span>Workflows</span>
+                  </button>
+                  <button type="button" class="demo-nav-btn" data-demo-nav="projects">
+                    <i data-lucide="folder" class="ic-xs"></i>
+                    <span>Projects</span>
+                  </button>
+                </nav>
+              </aside>
+
+              <!-- Main Interactive App Area -->
+              <div class="demo-main">
+                <!-- Minimal Topbar with Centered Animated Juno Pill Dropdown -->
+                <div class="demo-topbar">
+                  <div class="demo-tb-left">
+                    <span class="demo-badge-live">Interactive Demo</span>
+                  </div>
+
+                  <div class="demo-pill-wrap">
+                    <button
+                      type="button"
+                      class="demo-agent-pill"
+                      id="demo-agent-pill"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                    >
+                      <span id="demo-pill-pfp"></span>
+                      <span id="demo-pill-name">Juno</span>
+                      <span id="demo-pill-status" class="demo-pill-working" hidden>Working</span>
+                      <i data-lucide="chevron-down" class="ic-xs"></i>
+                    </button>
+
+                    <div class="demo-dropdown" id="demo-dropdown" role="menu" hidden></div>
+                  </div>
+
+                  <div class="demo-tb-right" aria-hidden="true">
+                    <i data-lucide="search" class="ic-xs"></i>
+                    <i data-lucide="settings" class="ic-xs"></i>
+                  </div>
+                </div>
+
+                <!-- Dynamic Active View Canvas -->
+                <div class="demo-canvas" id="demo-canvas"></div>
               </div>
             </div>
 
@@ -628,6 +634,6 @@
       </div>
     </footer>
 
-    <script src="app.js?v=5" defer></script>
+    <script src="app.js?v=6" defer></script>
   </body>
 </html>

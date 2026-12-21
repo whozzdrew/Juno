@@ -23,170 +23,339 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // 1. Hero Grokbot-style interactive conversations
-  const THREADS = {
-    atlas: {
+  // 1. Interactive Juno App Demo inside Hero (all 8 unique 3D shapes + live group-chat + views)
+  const DEMO_AGENTS = [
+    {
+      id: "juno",
+      name: "Juno",
+      role: "Orchestrator",
+      top: "#323238",
+      bottom: "#070709",
+      path: "M27 9.5c5.8 0 10.5 3.4 11.9 8.1 4.6-1.4 9.7.5 12.2 4.7 2.2 3.6 1.9 8-.2 11.2 4.3 2.5 6.5 7.6 5 12.5-1.5 4.7-5.7 7.6-10.4 7.5-1.9 4.3-6.3 7.2-11.3 7.2-4.2 0-7.9-2-10.2-5.1-4.6 2.5-10.4 1.3-13.5-3.1-2.6-3.6-2.6-8.3-.4-11.8-4.4-2.3-6.7-7.4-5.2-12.3 1.3-4.4 5.2-7.2 9.5-7.5.8-6.4 6.4-11.4 13.6-11.4Z",
+      tilt: -24,
+      desc: "Coordinates the team, delegates subtasks, and surfaces approvals inline.",
+    },
+    {
+      id: "atlas",
       name: "Atlas",
-      letter: "A",
-      avClass: "av-emerald",
-      meta: "Local SQLite · Ready",
-      pillActive: true,
-      blocks: [
-        {
-          type: "steps",
-          items: [
-            "<strong>Secretary</strong> → 4 open tasks pulled from SQLite",
-            "<strong>Calendar</strong> → 2 meetings today · next at 2:00 PM",
-            "<strong>Memory FTS5</strong> → Q4 launch notes attached",
-          ],
-        },
-        {
-          type: "ai",
-          text: "Your morning briefing is ready. Want me to block 90 minutes for deep work and run this every weekday?",
-        },
-        { type: "user", text: "Yes, block 10:30–12:00 and run this every weekday." },
-        { type: "div", text: "Created workflow · Weekday Morning Briefing" },
-        { type: "ai", text: "Done." },
-      ],
+      role: "Planner",
+      top: "#2dd4bf",
+      bottom: "#0f766e",
+      path: "M33 8c13.5 0 23 9.2 23 22.8 0 14.2-9.8 25.2-24.2 25.2-13.2 0-23.8-8.8-23.8-21.5C8 19.8 18.8 8 33 8Z",
+      tilt: -14,
+      desc: "Plans milestones, dependencies, and swarms—never jumps straight to messy code.",
     },
-    nova: {
+    {
+      id: "nova",
       name: "Nova",
-      letter: "N",
-      avClass: "av-amber",
-      meta: "Research · DB-Cited",
-      pillActive: false,
-      blocks: [
-        {
-          type: "steps",
-          items: [
-            "<strong>Browser</strong> → 6 sources fetched &amp; SHA-256 hashed",
-            "<strong>Research</strong> → 14 claims linked to real source IDs",
-            "<strong>Creative Studio</strong> → SQLite-Report.xlsx verified",
-          ],
-        },
-        {
-          type: "ai",
-          text: "Finished comparing WAL throughput across all 6 sources. Every claim links to a real fetched snapshot—zero invented citations.",
-        },
-        { type: "user", text: "Export the summary table as a PDF too." },
-        { type: "ai", text: "Saved <code>SQLite-Summary.pdf</code> to your local artifacts folder." },
-      ],
+      role: "Researcher",
+      top: "#fb923c",
+      bottom: "#c2410c",
+      path: "M32 6c5.8 0 8.5 11.2 12.6 15.4C48.8 25.5 60 28.2 60 34s-11.2 8.5-15.4 12.6C40.5 50.8 37.8 58 32 58s-8.5-7.2-12.6-11.4C15.2 42.5 4 39.8 4 34s11.2-8.5 15.4-12.6C23.5 17.2 26.2 6 32 6Z",
+      tilt: -18,
+      desc: "Fetches real sources, hashes snapshots, and writes DB-cited research.",
     },
-    coder: {
+    {
+      id: "pixel",
+      name: "Pixel",
+      role: "Designer",
+      top: "#f472b6",
+      bottom: "#be185d",
+      path: "M32 8c6.2 0 11.2 7.2 16.5 17.6C53.8 36 58 43.2 55 49.4 52 55.6 43.5 56 32 56s-20-.4-23-6.6c-3-6.2 1.2-13.4 6.5-23.8C20.8 15.2 25.8 8 32 8Z",
+      tilt: -8,
+      desc: "Thinks through UX flows, visual hierarchy, and Creative Studio artifacts.",
+    },
+    {
+      id: "coder",
       name: "Coder",
-      letter: "C",
-      avClass: "av-blue",
-      meta: "DevEnv · MCP Active",
-      pillActive: false,
-      blocks: [
-        {
-          type: "steps",
-          items: [
-            "<strong>Git</strong> → branch <code>main</code> inspected · clean diff",
-            "<strong>MCP Server</strong> → 12 tools discovered over STDIO",
-            "<strong>Terminal</strong> → <code>cargo test --workspace</code> · 55 passed",
-          ],
-        },
-        {
-          type: "ai",
-          text: "All 55 Rust workspace tests and 32 frontend tests passed with zero Clippy warnings.",
-        },
-        { type: "user", text: "Great. Summarize the diff for the release notes." },
-      ],
+      role: "Builder",
+      top: "#38bdf8",
+      bottom: "#1d4ed8",
+      path: "M19 10h26c8.5 0 11 2.5 11 11v22c0 8.5-2.5 11-11 11H19c-8.5 0-11-2.5-11-11V21c0-8.5 2.5-11 11-11Z",
+      tilt: -12,
+      desc: "Makes plans real with clean Rust/TypeScript, MCP tools, and tests.",
     },
-    echo: {
+    {
+      id: "sage",
+      name: "Sage",
+      role: "Memory",
+      top: "#818cf8",
+      bottom: "#3730a3",
+      path: "M32 7c7 0 22 16.8 22 30.2C54 49.6 44.2 57 32 57S10 49.6 10 37.2C10 23.8 25 7 32 7Z",
+      tilt: -10,
+      desc: "Curates persistent FTS5 memories, decisions, and project notes.",
+    },
+    {
+      id: "sentinel",
+      name: "Sentinel",
+      role: "Security",
+      top: "#fb7185",
+      bottom: "#be123c",
+      path: "M32 7c8 0 19 3.6 21 9.5 2 5.8 1.5 17.8-2.2 25.8-3.6 8-12 14.7-18.8 14.7S16.8 50.3 13.2 42.3C9.5 34.3 9 22.3 11 16.5 13 10.6 24 7 32 7Z",
+      tilt: -20,
+      desc: "Hunts vulnerabilities, reviews SKILL.md bundles, and audits permissions.",
+    },
+    {
+      id: "echo",
       name: "Echo",
-      letter: "E",
-      avClass: "av-violet",
-      meta: "ApprovalQueue · Gated",
-      pillActive: false,
-      blocks: [
-        {
-          type: "steps",
-          items: [
-            "<strong>Keychain</strong> → OAuth token resolved in Rust (never logged)",
-            "<strong>ApprovalQueue</strong> → paused before sending outbound email",
-          ],
-        },
-        {
-          type: "ai",
-          text: "The weekly update draft to <strong>team@example.com</strong> is parked on your screen. Nothing goes out until you approve it.",
-        },
-        { type: "approve" },
-      ],
+      role: "Voice & Comms",
+      top: "#a78bfa",
+      bottom: "#6d28d9",
+      path: "M24 10c8.5 0 13.5 5.2 18.8 10.5C48 25.8 56 30.8 56 39.5 56 49.4 48.2 56 39 56c-8.6 0-13.5-5.2-18.8-10.5C15 40.2 8 35.2 8 26.5 8 16.6 15.2 10 24 10Z",
+      tilt: -26,
+      desc: "Concise spoken answers and approval-gated email/message drafts.",
     },
-  };
+  ];
 
-  const chatBody = document.getElementById("chat-body");
-  const chatAv = document.getElementById("chat-av");
-  const chatTitle = document.getElementById("chat-title");
-  const chatMeta = document.getElementById("chat-meta");
-  const chatPh = document.getElementById("chat-ph");
-  const heroPill = document.getElementById("hero-voice-pill");
-  const micBtn = document.getElementById("chat-mic-btn");
-  const threadRows = document.querySelectorAll(".t-row");
-
-  function renderThread(key) {
-    const t = THREADS[key] || THREADS.atlas;
-    if (chatAv) {
-      chatAv.className = `t-av sm ${t.avClass}`;
-      chatAv.textContent = t.letter;
-    }
-    if (chatTitle) chatTitle.textContent = t.name;
-    if (chatMeta) chatMeta.textContent = t.meta;
-    if (chatPh) chatPh.textContent = `Message ${t.name}…`;
-    if (heroPill) heroPill.classList.toggle("active", t.pillActive);
-
-    if (!chatBody) return;
-    chatBody.innerHTML = t.blocks
-      .map((b) => {
-        if (b.type === "steps") {
-          return `<div class="b-steps">${b.items.map((l) => `<div><span class="b-ok">✓</span><span>${l}</span></div>`).join("")}</div>`;
-        }
-        if (b.type === "ai") return `<div class="b-ai">${b.text}</div>`;
-        if (b.type === "user") return `<div class="b-user">${b.text}</div>`;
-        if (b.type === "div") return `<div class="b-div">${b.text}</div>`;
-        if (b.type === "approve") {
-          return `
-            <div class="b-approve" id="approve-box">
-              <span><strong>Approval required</strong> · Send email to team@example.com</span>
-              <div class="b-approve-btns">
-                <button type="button" class="b-btn" data-dec="deny">Deny</button>
-                <button type="button" class="b-btn ok" data-dec="ok">Approve</button>
-              </div>
-            </div>`;
-        }
-        return "";
-      })
-      .join("");
-
-    chatBody.querySelectorAll("[data-dec]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const box = document.getElementById("approve-box");
-        if (!box) return;
-        const ok = btn.dataset.dec === "ok";
-        box.innerHTML = ok
-          ? `<span><strong>Approved ✓</strong> Sent and recorded in SHA-256 audit log.</span>`
-          : `<span><strong>Denied ✕</strong> Draft kept local and logged to audit trail.</span>`;
-      });
-    });
+  function pfpSvg(agentId, px) {
+    const a = DEMO_AGENTS.find((x) => x.id === agentId) || DEMO_AGENTS[0];
+    const gid = `dpfp-${a.id}-${px}-${Math.floor(Math.random() * 9999)}`;
+    return `<svg viewBox="0 0 64 64" width="${px}" height="${px}" style="flex-shrink:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.16))" aria-hidden="true">
+      <defs><radialGradient id="${gid}" cx="34%" cy="26%" r="74%"><stop offset="0%" stop-color="${a.top}"/><stop offset="100%" stop-color="${a.bottom}"/></radialGradient></defs>
+      <path d="${a.path}" fill="url(#${gid})"/>
+      <g transform="rotate(${a.tilt} 32 32)"><rect x="23.5" y="25.5" width="5.8" height="12.5" rx="2.9" fill="#fff"/><rect x="34.5" y="25.5" width="5.8" height="12.5" rx="2.9" fill="#fff"/></g>
+    </svg>`;
   }
 
-  threadRows.forEach((row) => {
-    row.addEventListener("click", () => {
-      threadRows.forEach((r) => {
-        r.classList.remove("active");
-        r.setAttribute("aria-selected", "false");
+  document.querySelectorAll(".demo-pfp-slot").forEach((el) => {
+    el.innerHTML = pfpSvg(el.dataset.pfp || "juno", Number(el.dataset.size || 28));
+  });
+
+  let demoNav = "chat";
+  let demoAgentId = "juno";
+  let demoWorkingId = null;
+  let demoMessages = [];
+
+  const demoCanvas = document.getElementById("demo-canvas");
+  const demoPill = document.getElementById("demo-agent-pill");
+  const demoPillPfp = document.getElementById("demo-pill-pfp");
+  const demoPillName = document.getElementById("demo-pill-name");
+  const demoPillStatus = document.getElementById("demo-pill-status");
+  const demoDropdown = document.getElementById("demo-dropdown");
+  const heroPill = document.getElementById("hero-voice-pill");
+
+  function syncTopPill() {
+    const shown = DEMO_AGENTS.find((a) => a.id === (demoWorkingId || demoAgentId)) || DEMO_AGENTS[0];
+    if (demoPillPfp) demoPillPfp.innerHTML = pfpSvg(shown.id, 22);
+    if (demoPillName) demoPillName.textContent = shown.name;
+    if (demoPillStatus) demoPillStatus.hidden = !demoWorkingId;
+
+    if (demoDropdown) {
+      demoDropdown.innerHTML = DEMO_AGENTS.map((a) => {
+        const isWorking = demoWorkingId === a.id;
+        const isSel = demoAgentId === a.id;
+        return `<button type="button" class="demo-dd-item ${isSel ? "selected" : ""}" data-pick-agent="${a.id}">
+          <span class="demo-dd-left">${pfpSvg(a.id, 26)}<span><strong>${a.name}</strong><span>${a.role}</span></span></span>
+          <span class="demo-dd-status ${isWorking ? "working" : ""}">${isWorking ? "Working" : "Idle"}</span>
+        </button>`;
+      }).join("");
+      demoDropdown.querySelectorAll("[data-pick-agent]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          demoAgentId = btn.dataset.pickAgent;
+          demoDropdown.hidden = true;
+          demoPill?.setAttribute("aria-expanded", "false");
+          syncTopPill();
+          if (demoNav === "chat") renderDemoView();
+        });
       });
-      row.classList.add("active");
-      row.setAttribute("aria-selected", "true");
-      renderThread(row.dataset.thread);
+    }
+  }
+
+  function triggerDemoPrompt(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    demoMessages.push({ role: "user", text: trimmed });
+    const lower = trimmed.toLowerCase();
+    const isApproval = lower.includes("email") || lower.includes("send") || lower.includes("update");
+    const delegate = lower.includes("research") || lower.includes("sqlite")
+      ? "nova"
+      : lower.includes("code") || lower.includes("build")
+        ? "coder"
+        : isApproval
+          ? "echo"
+          : demoAgentId === "juno"
+            ? "atlas"
+            : demoAgentId;
+
+    demoWorkingId = delegate;
+    syncTopPill();
+    renderDemoView();
+
+    window.setTimeout(() => {
+      demoWorkingId = null;
+      if (isApproval) {
+        demoMessages.push({
+          role: "agent",
+          agentId: "echo",
+          text: "I drafted the weekly update to <strong>team@example.com</strong>. Waiting for your approval before sending.",
+          approval: true,
+        });
+      } else if (delegate === "nova") {
+        demoMessages.push({
+          role: "agent",
+          agentId: "nova",
+          text: "Fetched 6 sources, hashed every snapshot (SHA-256), and linked 14 verified claims in SQLite.",
+        });
+      } else if (delegate === "coder") {
+        demoMessages.push({
+          role: "agent",
+          agentId: "coder",
+          text: "Implemented the change and ran <code>cargo test --workspace</code> — 55/55 tests green.",
+        });
+      } else {
+        demoMessages.push({
+          role: "agent",
+          agentId: delegate,
+          text: `Planned 3 steps for “${trimmed}” and created a ready-to-run swarm in SQLite. Open Swarms to run it.`,
+        });
+      }
+      syncTopPill();
+      renderDemoView();
+    }, 650);
+  }
+
+  function renderDemoView() {
+    if (!demoCanvas) return;
+    document.querySelectorAll(".demo-nav-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.demoNav === demoNav);
+    });
+
+    if (demoNav === "chat") {
+      const centerOrStream =
+        demoMessages.length === 0
+          ? `<div class="demo-chat-center">
+              ${pfpSvg(demoAgentId, 76)}
+              <h3>Talk. Think. <span>Ship.</span></h3>
+              <p>Your local-first AI assistant, powered by Juno.</p>
+              <div class="demo-prompt-chips">
+                <button type="button" class="demo-chip" data-quick="Plan a product launch swarm">Plan a launch swarm</button>
+                <button type="button" class="demo-chip" data-quick="Research SQLite WAL benchmarks">Research SQLite WAL</button>
+                <button type="button" class="demo-chip" data-quick="Send weekly team email update">Send team update</button>
+              </div>
+            </div>`
+          : `<div class="demo-stream" id="demo-stream">
+              ${demoMessages
+                .map((m, idx) => {
+                  if (m.role === "user") {
+                    return `<div class="b-user">${m.text}</div>`;
+                  }
+                  const ag = DEMO_AGENTS.find((x) => x.id === m.agentId) || DEMO_AGENTS[0];
+                  const approvalHtml = m.approval
+                    ? `<div class="b-approve" style="margin-top:8px;" id="demo-app-${idx}">
+                        <span><strong>Permission needed</strong> · Send email</span>
+                        <span class="b-approve-btns">
+                          <button type="button" class="b-btn" data-demo-dec="deny" data-idx="${idx}">Deny</button>
+                          <button type="button" class="b-btn ok" data-demo-dec="ok" data-idx="${idx}">Approve once</button>
+                        </span>
+                      </div>`
+                    : "";
+                  return `<div class="demo-msg-row">
+                    ${pfpSvg(ag.id, 30)}
+                    <div class="demo-msg-bubble">
+                      <div class="demo-msg-who">${ag.name} · ${ag.role}</div>
+                      <div>${m.text}</div>
+                      ${approvalHtml}
+                    </div>
+                  </div>`;
+                })
+                .join("")}
+              ${
+                demoWorkingId
+                  ? `<div class="demo-msg-row">
+                      ${pfpSvg(demoWorkingId, 30)}
+                      <div class="demo-msg-bubble">
+                        <div class="demo-msg-who" style="color:var(--landed)">● ${DEMO_AGENTS.find((x) => x.id === demoWorkingId)?.name} is working…</div>
+                        <div style="color:var(--muted)">Running scoped tools &amp; checking permissions…</div>
+                      </div>
+                    </div>`
+                  : ""
+              }
+            </div>`;
+
+      demoCanvas.innerHTML = `
+        ${centerOrStream}
+        <form class="demo-composer" id="demo-form">
+          <input type="text" id="demo-input" placeholder="Ask ${DEMO_AGENTS.find((x) => x.id === demoAgentId)?.name || "Juno"} anything…" autocomplete="off" />
+          <button type="submit" class="demo-send-btn" aria-label="Send demo message">↑</button>
+        </form>
+      `;
+
+      demoCanvas.querySelectorAll("[data-quick]").forEach((btn) => {
+        btn.addEventListener("click", () => triggerDemoPrompt(btn.dataset.quick || ""));
+      });
+      demoCanvas.querySelectorAll("[data-demo-dec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const box = document.getElementById(`demo-app-${btn.dataset.idx}`);
+          if (box) {
+            box.innerHTML =
+              btn.dataset.demoDec === "ok"
+                ? `<span><strong>Approved ✓</strong> Sent &amp; recorded in SHA-256 audit log.</span>`
+                : `<span><strong>Denied ✕</strong> Blocked and logged to audit trail.</span>`;
+          }
+        });
+      });
+      const form = document.getElementById("demo-form");
+      form?.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const inp = document.getElementById("demo-input");
+        if (inp && inp.value.trim()) {
+          triggerDemoPrompt(inp.value);
+        }
+      });
+    } else if (demoNav === "agents") {
+      demoCanvas.innerHTML = `
+        <div class="demo-cards-grid">
+          ${DEMO_AGENTS.slice(1)
+            .map(
+              (a) => `<div class="demo-mini-card">
+                ${pfpSvg(a.id, 34)}
+                <div><strong>${a.name} · ${a.role}</strong><p>${a.desc}</p></div>
+              </div>`,
+            )
+            .join("")}
+        </div>
+      `;
+    } else if (demoNav === "swarms") {
+      demoCanvas.innerHTML = `
+        <div class="demo-cards-grid">
+          <div class="demo-mini-card">${pfpSvg("atlas", 32)}<div><strong>Wave 1 · Plan</strong><p>Atlas breaks goal into parallel tasks</p></div></div>
+          <div class="demo-mini-card">${pfpSvg("nova", 32)}<div><strong>Wave 2 · Research</strong><p>Nova hashes &amp; cites 6 web sources</p></div></div>
+          <div class="demo-mini-card">${pfpSvg("coder", 32)}<div><strong>Wave 2 · Build</strong><p>Coder ships tested implementation</p></div></div>
+          <div class="demo-mini-card">${pfpSvg("sentinel", 32)}<div><strong>Wave 3 · Audit</strong><p>Sentinel verifies security &amp; SHA-256 log</p></div></div>
+        </div>
+      `;
+    } else if (demoNav === "workflows") {
+      demoCanvas.innerHTML = `
+        <div class="demo-cards-grid">
+          <div class="demo-mini-card">${pfpSvg("atlas", 30)}<div><strong>Weekday Morning Briefing</strong><p>Cron 08:30 · Local SQLite tasks &amp; calendar</p></div></div>
+          <div class="demo-mini-card">${pfpSvg("sentinel", 30)}<div><strong>Nightly Audit Verify</strong><p>Cron 23:00 · SHA-256 hash chain check</p></div></div>
+        </div>
+      `;
+    } else {
+      demoCanvas.innerHTML = `
+        <div class="demo-cards-grid">
+          <div class="demo-mini-card">${pfpSvg("juno", 30)}<div><strong>Juno Desktop v0.1.0</strong><p>Local workspace · FTS5 memory active</p></div></div>
+          <div class="demo-mini-card">${pfpSvg("pixel", 30)}<div><strong>Q4 Launch Deck</strong><p>Creative Studio · .xlsx &amp; .pdf verified</p></div></div>
+        </div>
+      `;
+    }
+  }
+
+  document.querySelectorAll("[data-demo-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      demoNav = btn.dataset.demoNav || "chat";
+      renderDemoView();
     });
   });
 
-  const toggleHeroPill = () => heroPill?.classList.toggle("active");
-  heroPill?.addEventListener("click", toggleHeroPill);
-  micBtn?.addEventListener("click", toggleHeroPill);
+  demoPill?.addEventListener("click", () => {
+    if (!demoDropdown) return;
+    const next = !demoDropdown.hidden;
+    demoDropdown.hidden = next;
+    demoPill.setAttribute("aria-expanded", String(!next));
+  });
+
+  heroPill?.addEventListener("click", () => heroPill.classList.toggle("active"));
 
   // 2. Freefall-style Interactive Presence Stage (.drop-stage)
   const STATES = {
@@ -408,7 +577,8 @@ window.addEventListener("DOMContentLoaded", () => {
     window.requestAnimationFrame(animatePills);
   }
 
-  renderThread("atlas");
+  syncTopPill();
+  renderDemoView();
   renderState("listening");
   renderUc("briefing");
   renderCli("status");
