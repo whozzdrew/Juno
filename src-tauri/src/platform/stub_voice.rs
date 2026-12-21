@@ -76,6 +76,10 @@ impl VoiceHardware for StubVoiceHardware {
         ))
     }
 
+    fn set_globe_emoji_suppressed(&self, _suppressed: bool) -> AppResult<()> {
+        Ok(())
+    }
+
     fn start_fn_ptt_listener(
         &self,
         _should_intercept: PttEnabledPredicate,

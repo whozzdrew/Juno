@@ -11,7 +11,8 @@ use juno_core::voice::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Position, State};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio_util::sync::CancellationToken;
 
 pub const VOICE_LEVEL_EVENT: &str = "juno://voice-level";
@@ -26,6 +27,26 @@ pub struct VoiceTranscriptPayload {
 
 fn emit_level(app: &AppHandle, frame: VoiceLevelFrame) {
     let _ = app.emit(VOICE_LEVEL_EVENT, &frame);
+}
+
+fn position_and_show_voice_pill(app: &AppHandle, recenter: bool) {
+    let Some(win) = app.get_webview_window("voice-pill") else {
+        return;
+    };
+    let _ = win.set_visible_on_all_workspaces(true);
+    if recenter && let Ok(Some(monitor)) = win.primary_monitor().or_else(|_| win.current_monitor())
+    {
+        let mon_pos = monitor.position();
+        let mon_size = monitor.size();
+        let scale = monitor.scale_factor();
+        let pill_w = (260.0 * scale).round() as i32;
+        let pill_h = (68.0 * scale).round() as i32;
+        let bottom_margin = (76.0 * scale).round() as i32;
+        let x = mon_pos.x + ((mon_size.width as i32 - pill_w) / 2);
+        let y = mon_pos.y + (mon_size.height as i32 - pill_h - bottom_margin);
+        let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    }
+    let _ = win.show();
 }
 
 struct ActivePttCapture {
@@ -129,7 +150,28 @@ pub fn spawn_fn_ptt_bridge(app: AppHandle) {
         }
     });
 
-    voice_hw.start_fn_ptt_listener(should_intercept, on_event);
+    voice_hw.start_fn_ptt_listener(should_intercept, on_event.clone());
+
+    // Sync initial settings: show Voice Pill at bottom-center, suppress Globe Emoji picker if Fn is enabled,
+    // and register the fallback global shortcut (e.g. Option+Space).
+    if let Ok(initial) = core.voice.load_settings() {
+        if initial.ptt_enabled && initial.use_fn_key {
+            let _ = voice_hw.set_globe_emoji_suppressed(true);
+        }
+        if initial.ptt_enabled {
+            position_and_show_voice_pill(&app, true);
+        }
+        let shortcut_str = initial.fallback_shortcut.trim().to_owned();
+        if !shortcut_str.is_empty() {
+            let cb_sc = on_event;
+            let _ =
+                app.global_shortcut()
+                    .on_shortcut(shortcut_str.as_str(), move |_app, _sc, ev| match ev.state {
+                        ShortcutState::Pressed => cb_sc(PttHardwareEvent::FnDown),
+                        ShortcutState::Released => cb_sc(PttHardwareEvent::FnUp),
+                    });
+        }
+    }
 }
 
 async fn run_ptt_capture_and_transcribe(
@@ -165,9 +207,7 @@ async fn run_ptt_capture_and_transcribe(
         stop_linked.cancel();
     });
 
-    if let Some(win) = app.get_webview_window("voice-pill") {
-        let _ = win.show();
-    }
+    position_and_show_voice_pill(&app, false);
     emit_level(
         &app,
         VoiceLevelFrame {
@@ -348,13 +388,26 @@ pub async fn get_voice_settings(state: State<'_, AppState>) -> Result<VoiceSetti
 
 #[tauri::command]
 pub async fn save_voice_settings(
+    app: AppHandle,
     state: State<'_, AppState>,
     settings: VoiceSettings,
 ) -> Result<VoiceSettings, AppError> {
     let core = state.core.clone();
-    tauri::async_runtime::spawn_blocking(move || core.voice.save_settings(&settings))
-        .await
-        .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
+    let hw = state.voice_hw.clone();
+    let use_fn = settings.ptt_enabled && settings.use_fn_key;
+    let show_pill = settings.ptt_enabled;
+    let saved = tauri::async_runtime::spawn_blocking(move || {
+        if use_fn {
+            let _ = hw.set_globe_emoji_suppressed(true);
+        }
+        core.voice.save_settings(&settings)
+    })
+    .await
+    .map_err(|e| AppError::internal(format!("Task join error: {e}")))??;
+    if show_pill {
+        position_and_show_voice_pill(&app, false);
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -407,10 +460,7 @@ pub async fn list_tts_voices(state: State<'_, AppState>) -> Result<Vec<VoiceDesc
 
 #[tauri::command]
 pub async fn show_voice_pill(app: AppHandle) -> Result<(), AppError> {
-    if let Some(win) = app.get_webview_window("voice-pill") {
-        win.show()
-            .map_err(|e| AppError::internal(format!("Failed to show voice pill: {e}")))?;
-    }
+    position_and_show_voice_pill(&app, true);
     Ok(())
 }
 
@@ -474,9 +524,7 @@ pub async fn capture_and_transcribe_voice(
         .voice
         .start_session(&mode, conversation_id, true)?;
 
-    if let Some(win) = app.get_webview_window("voice-pill") {
-        let _ = win.show();
-    }
+    position_and_show_voice_pill(&app, false);
     emit_level(
         &app,
         VoiceLevelFrame {
@@ -607,6 +655,20 @@ pub async fn capture_and_transcribe_voice(
                     error_message: None,
                 },
             );
+            if session.conversation_id.is_none() && !tr.text.trim().is_empty() {
+                let _ = app.emit(
+                    VOICE_TRANSCRIPT_EVENT,
+                    &VoiceTranscriptPayload {
+                        session_id: session.id.clone(),
+                        transcript: tr.text.clone(),
+                    },
+                );
+            }
+            let app_reset = app.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                emit_level(&app_reset, VoiceLevelFrame::idle());
+            });
             Ok(VoiceSessionRecord {
                 transcript: Some(tr.text),
                 status: "completed".to_owned(),

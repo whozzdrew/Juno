@@ -67,6 +67,15 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
     return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
   });
 
+  const toggleListeningFromClick = () => {
+    if (isWaveActive || isProcessing) {
+      void ipc.cancelVoiceSession().catch(() => undefined);
+    } else {
+      // Use "continuous" (VAD auto-stop after speech ends) so a single click lets you talk naturally.
+      void ipc.captureAndTranscribeVoice("continuous", null, 30).catch(() => undefined);
+    }
+  };
+
   return (
     <div
       data-tauri-drag-region
@@ -78,24 +87,26 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
         aria-label={`Voice pill: ${frame.state}`}
         data-voice-state={frame.state}
         data-tauri-drag-region
-        onDoubleClick={() => {
-          if (isWaveActive || isProcessing) {
-            void ipc.cancelVoiceSession().catch(() => undefined);
-          } else {
-            void ipc.captureAndTranscribeVoice("ptt_toggle", null, 30).catch(() => undefined);
-          }
-        }}
-        title="Hold Fn to talk · Double-click pill to toggle listening"
+        onDoubleClick={toggleListeningFromClick}
+        title="Hold Fn (or Option+Space) to talk · Click dots to talk"
         animate={{ width: pillWidth }}
         transition={{ type: "spring", stiffness: 360, damping: 30, mass: 0.7 }}
         className="flex h-[42px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-[1.75px] border-[#ebe6dc] bg-[#121212] px-4 shadow-lg"
       >
         {isError ? (
-          <span className="truncate text-[11px] font-medium text-[#df6c65]">
+          <span
+            onClick={toggleListeningFromClick}
+            className="truncate text-[11px] font-medium text-[#df6c65]"
+          >
             {frame.error_message ?? "Voice error"}
           </span>
         ) : (
-          <div className="flex items-center justify-center gap-[6px]">
+          <button
+            type="button"
+            onClick={toggleListeningFromClick}
+            aria-label="Toggle voice listening"
+            className="flex h-full items-center justify-center gap-[6px] bg-transparent px-1 focus:outline-none"
+          >
             {bands.map((energy, idx) => {
               // Strictly driven by real PCM band energy when active; 4px circle when quiet/idle.
               const targetHeight = isWaveActive ? Math.round(4 + energy * 22) : 4;
@@ -132,7 +143,7 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
                 />
               );
             })}
-          </div>
+          </button>
         )}
       </motion.div>
     </div>

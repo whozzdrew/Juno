@@ -141,9 +141,9 @@ export function ChatView() {
     };
   }, [activeId]);
 
-  const handleSendRef = useRef<(overrideContent?: string, regenerate?: boolean) => Promise<void>>(
-    async () => undefined,
-  );
+  const handleSendRef = useRef<
+    (overrideContent?: string, regenerate?: boolean, fromVoiceSessionId?: string) => Promise<void>
+  >(async () => undefined);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -151,7 +151,7 @@ export function ChatView() {
       .subscribeVoiceTranscripts((payload) => {
         const text = payload.transcript.trim();
         if (text) {
-          void handleSendRef.current(text);
+          void handleSendRef.current(text, false, payload.session_id);
         }
       })
       .then((fn) => {
@@ -177,7 +177,11 @@ export function ChatView() {
     }
   };
 
-  const handleSend = async (overrideContent?: string, regenerate = false) => {
+  const handleSend = async (
+    overrideContent?: string,
+    regenerate = false,
+    fromVoiceSessionId?: string,
+  ) => {
     const content = (overrideContent ?? draft).trim();
     if (!content) return;
 
@@ -242,15 +246,28 @@ export function ChatView() {
         content,
         model_id: selectedModelId || null,
         attachment_ids: attachments.map((a) => a.id),
-        agent_key: activeAgentId,
+        // Voice mode is always orchestrated by Juno unless explicitly typing to another agent.
+        agent_key: fromVoiceSessionId ? "juno" : activeAgentId,
+        voice_session_id: fromVoiceSessionId ?? null,
       };
-      if (regenerate) {
-        await ipc.regenerateChatReply(input, onChunk);
-      } else {
-        await ipc.sendChatMessage(input, onChunk);
-      }
+      const reply = regenerate
+        ? await ipc.regenerateChatReply(input, onChunk)
+        : await ipc.sendChatMessage(input, onChunk);
       await loadMessages(targetConvId);
       setConversations(await ipc.listConversations());
+
+      // Auto-speak Juno's reply aloud when triggered via voice and auto_spoken_responses is on.
+      if (fromVoiceSessionId && reply.content.trim()) {
+        void ipc
+          .getVoiceSettings()
+          .then((vs) => {
+            if (vs.auto_spoken_responses) {
+              return ipc.speakTtsText(reply.content);
+            }
+            return undefined;
+          })
+          .catch(() => undefined);
+      }
     } catch (err) {
       setStatus(toAppError(err).message);
     } finally {

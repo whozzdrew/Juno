@@ -2,15 +2,23 @@ use crate::platform::voice::{
     CapturedAudio, LevelCallback, PttEnabledPredicate, PttEventCallback, PttHardwareEvent,
     VoiceHardware,
 };
+use block2::RcBlock;
+use core_foundation::base::{CFType, TCFType};
+use core_foundation::boolean::CFBoolean;
+use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+use core_foundation::string::CFString;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use juno_core::error::{AppError, AppResult};
 use juno_core::voice::{
     AudioDeviceInfo, EnergyVad, TtsEngineKind, VadTransition, VoiceDescriptor, VoiceLevelFrame,
     VoicePillState, analyze_pcm_frame, select_default_feminine_voice,
 };
+use objc2::msg_send;
+use objc2::runtime::{AnyClass, AnyObject};
 use std::ffi::c_void;
 use std::io::Cursor;
 use std::process::Command;
+use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -22,19 +30,24 @@ type CFMachPortRef = *mut c_void;
 type CFRunLoopSourceRef = *mut c_void;
 type CFRunLoopRef = *mut c_void;
 type CFStringRef = *const c_void;
+type CFNotificationCenterRef = *mut c_void;
 
 type CGEventTapCallBack =
     unsafe extern "C" fn(CGEventTapProxy, u32, CGEventRef, *mut c_void) -> CGEventRef;
 
-const K_CG_SESSION_EVENT_TAP: u32 = 1;
+const K_CG_HID_EVENT_TAP: u32 = 0;
 const K_CG_HEAD_INSERT_EVENT_TAP: u32 = 0;
 const K_CG_EVENT_TAP_OPTION_DEFAULT: u32 = 0;
-const K_CG_EVENT_TAP_OPTION_LISTEN_ONLY: u32 = 1;
 
 const K_CG_EVENT_KEY_DOWN: u32 = 10;
 const K_CG_EVENT_FLAGS_CHANGED: u32 = 12;
 const K_CG_EVENT_TAP_DISABLED_BY_TIMEOUT: u32 = 0xFFFF_FFFE;
 const K_CG_EVENT_TAP_DISABLED_BY_USER_INPUT: u32 = 0xFFFF_FFFF;
+
+const NS_EVENT_TYPE_KEY_DOWN: usize = 10;
+const NS_EVENT_TYPE_FLAGS_CHANGED: usize = 12;
+const NS_EVENT_MASK_KEY_DOWN: u64 = 1u64 << 10;
+const NS_EVENT_MASK_FLAGS_CHANGED: u64 = 1u64 << 12;
 
 const K_CG_EVENT_FLAG_MASK_SECONDARY_FN: u64 = 0x0080_0000;
 const K_CG_EVENT_FLAG_MASK_OTHER_MODS: u64 = 0x001E_0000; // Shift | Ctrl | Opt | Cmd
@@ -43,6 +56,12 @@ const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 const KEYCODE_FN: i64 = 63;
 const KEYCODE_GLOBE: i64 = 179;
 const KEYCODE_ESCAPE: i64 = 53;
+
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+    fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
+}
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
@@ -71,14 +90,57 @@ unsafe extern "C" {
     fn CFRunLoopGetCurrent() -> CFRunLoopRef;
     fn CFRunLoopAddSource(rl: CFRunLoopRef, source: CFRunLoopSourceRef, mode: CFStringRef);
     fn CFRunLoopRun();
+    fn CFNotificationCenterGetDistributedCenter() -> CFNotificationCenterRef;
+    fn CFNotificationCenterPostNotification(
+        center: CFNotificationCenterRef,
+        name: CFStringRef,
+        object: *const c_void,
+        user_info: CFDictionaryRef,
+        deliver_immediately: bool,
+    );
+}
+
+/// Thread-safe deduplicated Fn/Globe state shared between `NSEvent` monitors (which work
+/// immediately with zero TCC permissions) and the active `kCGHIDEventTap` (which swallows Fn
+/// at the HID layer once Accessibility is granted).
+struct FnSharedState {
+    fn_is_down: AtomicBool,
+    should_intercept: PttEnabledPredicate,
+    on_event: PttEventCallback,
+}
+
+impl FnSharedState {
+    fn handle_flags_transition(&self, keycode: i64, flags: u64) -> bool {
+        let is_fn_key = keycode == KEYCODE_FN || keycode == KEYCODE_GLOBE;
+        let other_mods = (flags & K_CG_EVENT_FLAG_MASK_OTHER_MODS) != 0;
+        let fn_flag_set = (flags & K_CG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
+        let was_down = self.fn_is_down.load(Ordering::Acquire);
+        let fn_transition = fn_flag_set != was_down;
+
+        if !other_mods && (is_fn_key || fn_transition) {
+            if (self.should_intercept)() {
+                if fn_flag_set && !was_down && !self.fn_is_down.swap(true, Ordering::AcqRel) {
+                    (self.on_event)(PttHardwareEvent::FnDown);
+                } else if !fn_flag_set && was_down && self.fn_is_down.swap(false, Ordering::AcqRel)
+                {
+                    (self.on_event)(PttHardwareEvent::FnUp);
+                }
+                return true;
+            } else if self.fn_is_down.swap(false, Ordering::AcqRel) {
+                (self.on_event)(PttHardwareEvent::FnUp);
+            }
+        }
+        false
+    }
+
+    fn handle_escape(&self) {
+        (self.on_event)(PttHardwareEvent::EscapeCancel);
+    }
 }
 
 struct FnTapContext {
     tap: CFMachPortRef,
-    active_intercept: bool,
-    fn_is_down: AtomicBool,
-    should_intercept: PttEnabledPredicate,
-    on_event: PttEventCallback,
+    shared: Arc<FnSharedState>,
 }
 
 unsafe extern "C" fn fn_event_tap_callback(
@@ -108,7 +170,7 @@ unsafe extern "C" fn fn_event_tap_callback(
     if event_type == K_CG_EVENT_KEY_DOWN {
         let keycode = unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
         if keycode == KEYCODE_ESCAPE {
-            (ctx.on_event)(PttHardwareEvent::EscapeCancel);
+            ctx.shared.handle_escape();
         }
         return event;
     }
@@ -116,34 +178,71 @@ unsafe extern "C" fn fn_event_tap_callback(
     if event_type == K_CG_EVENT_FLAGS_CHANGED {
         let keycode = unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) };
         let flags = unsafe { CGEventGetFlags(event) };
-        let is_fn_key = keycode == KEYCODE_FN || keycode == KEYCODE_GLOBE;
-        let other_mods = (flags & K_CG_EVENT_FLAG_MASK_OTHER_MODS) != 0;
-        let fn_flag_set = (flags & K_CG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
-        let was_down = ctx.fn_is_down.load(Ordering::Acquire);
-        let fn_transition = fn_flag_set != was_down;
-
-        if !other_mods && (is_fn_key || fn_transition) {
-            let enabled = (ctx.should_intercept)();
-            if enabled {
-                if fn_flag_set && !was_down {
-                    ctx.fn_is_down.store(true, Ordering::Release);
-                    (ctx.on_event)(PttHardwareEvent::FnDown);
-                } else if !fn_flag_set && was_down {
-                    ctx.fn_is_down.store(false, Ordering::Release);
-                    (ctx.on_event)(PttHardwareEvent::FnUp);
-                }
-                // Consume the bare Fn/Globe event when using an active tap so macOS does not
-                // open the Emoji & Symbols picker (Character Viewer).
-                if ctx.active_intercept {
-                    return std::ptr::null_mut();
-                }
-            } else if ctx.fn_is_down.swap(false, Ordering::AcqRel) {
-                (ctx.on_event)(PttHardwareEvent::FnUp);
-            }
+        if ctx.shared.handle_flags_transition(keycode, flags) {
+            // Swallow bare Fn/Globe at the HID layer before WindowServer/HIToolbox opens Emojis.
+            return std::ptr::null_mut();
         }
     }
 
     event
+}
+
+fn install_nsevent_fn_monitors(shared: Arc<FnSharedState>) {
+    let Some(ns_event_cls) = AnyClass::get(c"NSEvent") else {
+        tracing::warn!("NSEvent class unavailable; skipping AppKit Fn monitor");
+        return;
+    };
+
+    let shared_global = shared.clone();
+    let global_block = RcBlock::new(move |ev: NonNull<AnyObject>| unsafe {
+        let ev_ref = ev.as_ref();
+        let ev_type: usize = msg_send![ev_ref, type];
+        if ev_type == NS_EVENT_TYPE_FLAGS_CHANGED {
+            let key_code: u16 = msg_send![ev_ref, keyCode];
+            let mod_flags: usize = msg_send![ev_ref, modifierFlags];
+            let _ = shared_global.handle_flags_transition(key_code as i64, mod_flags as u64);
+        }
+    });
+
+    let shared_local = shared;
+    let local_block = RcBlock::new(move |ev: NonNull<AnyObject>| -> *mut AnyObject {
+        unsafe {
+            let ev_ref = ev.as_ref();
+            let ev_type: usize = msg_send![ev_ref, type];
+            if ev_type == NS_EVENT_TYPE_KEY_DOWN {
+                let key_code: u16 = msg_send![ev_ref, keyCode];
+                if key_code as i64 == KEYCODE_ESCAPE {
+                    shared_local.handle_escape();
+                }
+            } else if ev_type == NS_EVENT_TYPE_FLAGS_CHANGED {
+                let key_code: u16 = msg_send![ev_ref, keyCode];
+                let mod_flags: usize = msg_send![ev_ref, modifierFlags];
+                if shared_local.handle_flags_transition(key_code as i64, mod_flags as u64) {
+                    return std::ptr::null_mut();
+                }
+            }
+            ev.as_ptr()
+        }
+    });
+
+    unsafe {
+        let _global_mon: *mut AnyObject = msg_send![
+            ns_event_cls,
+            addGlobalMonitorForEventsMatchingMask: NS_EVENT_MASK_FLAGS_CHANGED,
+            handler: &*global_block
+        ];
+        let local_mask = NS_EVENT_MASK_FLAGS_CHANGED | NS_EVENT_MASK_KEY_DOWN;
+        let _local_mon: *mut AnyObject = msg_send![
+            ns_event_cls,
+            addLocalMonitorForEventsMatchingMask: local_mask,
+            handler: &*local_block
+        ];
+    }
+
+    // Keep RcBlocks alive for the lifetime of the application.
+    std::mem::forget(global_block);
+    std::mem::forget(local_block);
+    tracing::info!("macOS AppKit NSEvent global+local Fn/Globe monitors installed");
 }
 
 const FEMININE_VOICE_HINTS: &[&str] = &[
@@ -687,7 +786,7 @@ impl VoiceHardware for MacosVoiceHardware {
     }
 
     fn request_input_monitoring_permission(&self) -> AppResult<bool> {
-        // Trigger native macOS Microphone TCC permission dialog by briefly opening the default input stream.
+        // 1. Trigger native macOS Microphone TCC permission dialog by briefly opening default input stream.
         let host = cpal::default_host();
         if let Some(device) = host.default_input_device()
             && let Ok(cfg) = device.default_input_config()
@@ -710,7 +809,46 @@ impl VoiceHardware for MacosVoiceHardware {
                 drop(stream);
             }
         }
-        Ok(unsafe { CGRequestListenEventAccess() })
+
+        // 2. Prompt for macOS Accessibility trust so active kCGHIDEventTap can swallow bare Fn/Globe.
+        let ax_trusted = unsafe {
+            let prompt_key = CFString::new("AXTrustedCheckOptionPrompt");
+            let prompt_val: CFType = CFBoolean::true_value().as_CFType();
+            let opts = CFDictionary::from_CFType_pairs(&[(prompt_key, prompt_val)]);
+            AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef())
+        };
+
+        // 3. Prompt for Input Monitoring.
+        let input_mon = unsafe { CGRequestListenEventAccess() };
+        Ok(ax_trusted && input_mon)
+    }
+
+    fn set_globe_emoji_suppressed(&self, suppressed: bool) -> AppResult<()> {
+        if suppressed {
+            let _ = Command::new("defaults")
+                .args([
+                    "write",
+                    "com.apple.HIToolbox",
+                    "AppleFnUsageType",
+                    "-int",
+                    "0",
+                ])
+                .status();
+            unsafe {
+                let center = CFNotificationCenterGetDistributedCenter();
+                if !center.is_null() {
+                    let notif = CFString::new("AppleKeyboardPreferencesChangedNotification");
+                    CFNotificationCenterPostNotification(
+                        center,
+                        notif.as_concrete_TypeRef() as CFStringRef,
+                        std::ptr::null(),
+                        std::ptr::null(),
+                        true,
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     fn start_fn_ptt_listener(
@@ -718,25 +856,38 @@ impl VoiceHardware for MacosVoiceHardware {
         should_intercept: PttEnabledPredicate,
         on_event: PttEventCallback,
     ) {
+        let shared = Arc::new(FnSharedState {
+            fn_is_down: AtomicBool::new(false),
+            should_intercept,
+            on_event,
+        });
+
+        // 1. Install AppKit NSEvent global + local FlagsChanged monitors immediately on the main thread.
+        //    Works 100% globally across all apps with ZERO Accessibility or Input Monitoring TCC required!
+        install_nsevent_fn_monitors(shared.clone());
+
+        // 2. Background active HID event tap (kCGHIDEventTap = 0): waits until Accessibility is granted
+        //    (NEVER attaches a dead ListenOnly tap!) and once granted, swallows bare Fn/Globe at the HID
+        //    layer before WindowServer/HIToolbox can trigger the Emoji picker.
         std::thread::Builder::new()
-            .name("juno-macos-fn-tap".to_owned())
+            .name("juno-macos-fn-hid-tap".to_owned())
             .spawn(move || {
                 let mask: u64 = (1u64 << K_CG_EVENT_KEY_DOWN) | (1u64 << K_CG_EVENT_FLAGS_CHANGED);
                 loop {
+                    if !unsafe { AXIsProcessTrusted() } {
+                        std::thread::sleep(Duration::from_secs(2));
+                        continue;
+                    }
+
                     let ctx = Box::new(FnTapContext {
                         tap: std::ptr::null_mut(),
-                        active_intercept: true,
-                        fn_is_down: AtomicBool::new(false),
-                        should_intercept: should_intercept.clone(),
-                        on_event: on_event.clone(),
+                        shared: shared.clone(),
                     });
                     let ctx_ptr = Box::into_raw(ctx);
 
-                    // Prefer an active event tap (kCGEventTapOptionDefault) so we can consume bare
-                    // Fn/Globe transitions and prevent macOS from opening the Emoji picker.
-                    let mut tap = unsafe {
+                    let tap = unsafe {
                         CGEventTapCreate(
-                            K_CG_SESSION_EVENT_TAP,
+                            K_CG_HID_EVENT_TAP,
                             K_CG_HEAD_INSERT_EVENT_TAP,
                             K_CG_EVENT_TAP_OPTION_DEFAULT,
                             mask,
@@ -746,24 +897,6 @@ impl VoiceHardware for MacosVoiceHardware {
                     };
 
                     if tap.is_null() {
-                        // Fall back to ListenOnly when Accessibility is not yet granted (Input Monitoring only).
-                        unsafe {
-                            (*ctx_ptr).active_intercept = false;
-                        }
-                        tap = unsafe {
-                            CGEventTapCreate(
-                                K_CG_SESSION_EVENT_TAP,
-                                K_CG_HEAD_INSERT_EVENT_TAP,
-                                K_CG_EVENT_TAP_OPTION_LISTEN_ONLY,
-                                mask,
-                                fn_event_tap_callback,
-                                ctx_ptr as *mut c_void,
-                            )
-                        };
-                    }
-
-                    if tap.is_null() {
-                        // Neither Accessibility nor Input Monitoring granted yet; reclaim ctx and retry.
                         unsafe {
                             drop(Box::from_raw(ctx_ptr));
                         }
@@ -779,8 +912,8 @@ impl VoiceHardware for MacosVoiceHardware {
                             CFRunLoopAddSource(run_loop, source, kCFRunLoopCommonModes);
                             CGEventTapEnable(tap, true);
                             tracing::info!(
-                                active_intercept = (*ctx_ptr).active_intercept,
-                                "macOS Fn/Globe CGEventTap listener attached"
+                                active_intercept = true,
+                                "macOS active kCGHIDEventTap Fn/Globe interceptor attached"
                             );
                             CFRunLoopRun();
                         }

@@ -65,10 +65,14 @@ pub trait VoiceHardware: Send + Sync {
         on_level: LevelCallback,
     ) -> AppResult<()>;
 
-    /// Requests macOS Input Monitoring permission (for global Fn CGEventTap) and returns granted status.
+    /// Requests macOS Input Monitoring, Accessibility, and Microphone permissions and returns granted status.
     fn request_input_monitoring_permission(&self) -> AppResult<bool>;
 
-    /// Starts the background OS-level Fn/Globe key listener (`CGEventTap` on macOS).
+    /// Sets macOS `com.apple.HIToolbox` `AppleFnUsageType` to `0` ("Do Nothing") when `suppressed`
+    /// is true so pressing Fn/Globe does not open the macOS Emoji & Symbols picker.
+    fn set_globe_emoji_suppressed(&self, suppressed: bool) -> AppResult<()>;
+
+    /// Starts the background OS-level Fn/Globe key listener (`NSEvent` + `CGEventTap` on macOS).
     /// `should_intercept` is checked on every Fn/Globe transition so events are only consumed
     /// when Push-to-Talk + Fn key are enabled in settings.
     fn start_fn_ptt_listener(
