@@ -125,10 +125,14 @@ export function Sidebar() {
         collapsed ? "w-[64px]" : "w-[204px]",
       )}
     >
+      {/* macOS Overlay titlebar drag strip for native traffic lights */}
+      <div data-tauri-drag-region className="h-9 w-full shrink-0" />
+
       {/* Clean standalone Juno mascot at top */}
       <div
+        data-tauri-drag-region
         className={cn(
-          "flex shrink-0 items-center pt-5 pb-4 px-4",
+          "flex shrink-0 items-center pt-1 pb-4 px-4",
           collapsed ? "justify-center" : "justify-between",
         )}
       >

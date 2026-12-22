@@ -122,8 +122,11 @@ export function TopBar() {
   const pillState = presenceLabel(pillAgent.presence_state);
 
   return (
-    <header className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-[var(--bg-app)] px-5">
-      <div className="w-28 shrink-0" />
+    <header
+      data-tauri-drag-region
+      className="relative z-30 flex h-14 shrink-0 items-center justify-between bg-[var(--bg-app)] px-5"
+    >
+      <div data-tauri-drag-region className="h-full w-28 shrink-0" />
 
       {/* Animated Pill Agent Switcher */}
       <div className="relative" ref={dropdownRef}>
