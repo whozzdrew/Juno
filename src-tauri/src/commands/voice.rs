@@ -26,16 +26,19 @@ pub struct VoiceTranscriptPayload {
 }
 
 fn emit_level(app: &AppHandle, frame: VoiceLevelFrame) {
+    let is_idle = frame.state == VoicePillState::Idle;
     let _ = app.emit(VOICE_LEVEL_EVENT, &frame);
+    if is_idle && let Some(win) = app.get_webview_window("voice-pill") {
+        let _ = win.hide();
+    }
 }
 
-fn position_and_show_voice_pill(app: &AppHandle, recenter: bool) {
+fn position_voice_pill(app: &AppHandle) {
     let Some(win) = app.get_webview_window("voice-pill") else {
         return;
     };
     let _ = win.set_visible_on_all_workspaces(true);
-    if recenter && let Ok(Some(monitor)) = win.primary_monitor().or_else(|_| win.current_monitor())
-    {
+    if let Ok(Some(monitor)) = win.primary_monitor().or_else(|_| win.current_monitor()) {
         let mon_pos = monitor.position();
         let mon_size = monitor.size();
         let scale = monitor.scale_factor();
@@ -45,6 +48,16 @@ fn position_and_show_voice_pill(app: &AppHandle, recenter: bool) {
         let x = mon_pos.x + ((mon_size.width as i32 - pill_w) / 2);
         let y = mon_pos.y + (mon_size.height as i32 - pill_h - bottom_margin);
         let _ = win.set_position(Position::Physical(PhysicalPosition::new(x, y)));
+    }
+}
+
+fn position_and_show_voice_pill(app: &AppHandle, recenter: bool) {
+    let Some(win) = app.get_webview_window("voice-pill") else {
+        return;
+    };
+    let _ = win.set_visible_on_all_workspaces(true);
+    if recenter {
+        position_voice_pill(app);
     }
     let _ = win.show();
 }
@@ -152,14 +165,12 @@ pub fn spawn_fn_ptt_bridge(app: AppHandle) {
 
     voice_hw.start_fn_ptt_listener(should_intercept, on_event.clone());
 
-    // Sync initial settings: show Voice Pill at bottom-center, suppress Globe Emoji picker if Fn is enabled,
-    // and register the fallback global shortcut (e.g. Option+Space).
+    // Sync initial settings: pre-position Voice Pill at bottom-center (stays hidden until active),
+    // suppress Globe Emoji picker if Fn is enabled, and register fallback global shortcut.
+    position_voice_pill(&app);
     if let Ok(initial) = core.voice.load_settings() {
         if initial.ptt_enabled && initial.use_fn_key {
             let _ = voice_hw.set_globe_emoji_suppressed(true);
-        }
-        if initial.ptt_enabled {
-            position_and_show_voice_pill(&app, true);
         }
         let shortcut_str = initial.fallback_shortcut.trim().to_owned();
         if !shortcut_str.is_empty() {
@@ -380,7 +391,6 @@ pub async fn save_voice_settings(
     let core = state.core.clone();
     let hw = state.voice_hw.clone();
     let use_fn = settings.ptt_enabled && settings.use_fn_key;
-    let show_pill = settings.ptt_enabled;
     let saved = tauri::async_runtime::spawn_blocking(move || {
         if use_fn {
             let _ = hw.set_globe_emoji_suppressed(true);
@@ -389,8 +399,10 @@ pub async fn save_voice_settings(
     })
     .await
     .map_err(|e| AppError::internal(format!("Task join error: {e}")))??;
-    if show_pill {
-        position_and_show_voice_pill(&app, false);
+    if !saved.ptt_enabled
+        && let Some(win) = app.get_webview_window("voice-pill")
+    {
+        let _ = win.hide();
     }
     Ok(saved)
 }
@@ -718,6 +730,7 @@ pub async fn speak_tts_text(
     }
 
     state.core.voice.set_state(VoicePillState::Responding);
+    position_and_show_voice_pill(&app, false);
     let voice_id = voice_id_override.or(settings.tts_voice_id.clone());
     let speed = settings.tts_speed;
     let volume = settings.tts_volume;

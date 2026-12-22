@@ -92,7 +92,11 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
         aria-live="polite"
         aria-label={`Voice pill: ${frame.state}`}
         data-voice-state={frame.state}
-        title="Drag to move · Hold Fn (or click) to talk · Click again to send"
+        title="Drag to move · Hold Fn (or click) to talk · Right-click to hide"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          void ipc.hideVoicePill().catch(() => undefined);
+        }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           dragOriginRef.current = { x: e.screenX, y: e.screenY, dragged: false };

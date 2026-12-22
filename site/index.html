@@ -33,7 +33,7 @@
     <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.7/dist/gsap.min.js" defer></script>
     <script src="https://unpkg.com/lenis@1.1.20/dist/lenis.min.js" defer></script>
 
-    <link rel="stylesheet" href="styles.css?v=6" />
+    <link rel="stylesheet" href="styles.css?v=8" />
   </head>
   <body>
     <!-- Clean Sticky Cream Header (exact freefall.run structure) -->
@@ -276,8 +276,9 @@
               <span class="how-num">01</span>
               <h3>Hold Fn &amp; talk</h3>
               <p>
-                A native macOS <code>CGEventTap</code> wakes Juno's floating pill. Real 10-band
-                CoreAudio DSP drives the wave bars—never fake animation, never silent capture.
+                Global 60 Hz macOS HID <code>Fn</code> / Globe detection wakes Juno's auto-hiding
+                pill with 10-band CoreAudio DSP. Transcribes free on-device via Apple Speech—and
+                speaks back with macOS voices or downloadable <strong>Kokoro-82M</strong> neural TTS.
               </p>
             </article>
 
@@ -294,8 +295,9 @@
               <span class="how-num">03</span>
               <h3>Agents &amp; tools act</h3>
               <p>
-                Run 7 built-in agents, parallel DAG swarms, 20-node visual chains, MCP servers,
-                isolated browser profiles, or native macOS computer control.
+                Say <em>"Call Atlas"</em> or <em>"@Nova"</em> to summon any of 7 role-locked
+                specialist agents right into group chat—plus parallel DAG swarms, 20-node chains,
+                MCP servers, isolated browser profiles, and native macOS computer control.
               </p>
             </article>
 
@@ -353,11 +355,11 @@
             <div class="drop-list" role="tablist" aria-label="Juno presence states">
               <button type="button" class="ds-btn" data-state="idle">
                 <strong>Idle</strong>
-                <span>10 quiet gray dots · zero microphone capture</span>
+                <span>Auto-hides cleanly off-screen · zero microphone capture</span>
               </button>
               <button type="button" class="ds-btn active" data-state="listening">
                 <strong>Listening</strong>
-                <span>Global Fn tap active · 10-band CoreAudio DSP</span>
+                <span>Global Fn / Option+Space · 10-band CoreAudio DSP + Apple Speech</span>
               </button>
               <button type="button" class="ds-btn" data-state="thinking">
                 <strong>Thinking</strong>
@@ -533,6 +535,11 @@
                   <td>Cloud vaults / session cookies</td>
                 </tr>
                 <tr>
+                  <td>Local Voice (STT &amp; TTS)</td>
+                  <td class="col-hi">Built-in Apple Speech STT + downloadable Kokoro-82M neural TTS</td>
+                  <td>Cloud-only voice APIs</td>
+                </tr>
+                <tr>
                   <td>Voice + Screen + Browser + MCP</td>
                   <td class="col-hi">Native Rust + Tauri 2 desktop app</td>
                   <td>Separate subscriptions &amp; extensions</td>
@@ -583,8 +590,10 @@
             <details class="faq-row">
               <summary>Can I run Juno completely offline?</summary>
               <p>
-                Yes. Point Juno at a local Ollama instance, use macOS built-in voices, and keep
-                all chat, memory, projects, tasks, and notes 100% on-device.
+                Yes. Point Juno at a local Ollama instance, transcribe free on-device with Apple
+                Speech, speak locally with downloadable <strong>Kokoro-82M</strong>
+                (<code>hexgrad/Kokoro-82M</code>) or macOS system voices, and keep all chat, memory,
+                projects, tasks, and notes 100% on-device.
               </p>
             </details>
           </div>
@@ -636,6 +645,6 @@
       </div>
     </footer>
 
-    <script src="app.js?v=6" defer></script>
+    <script src="app.js?v=8" defer></script>
   </body>
 </html>
