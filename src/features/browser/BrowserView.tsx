@@ -1,40 +1,47 @@
 import { useEffect, useState } from "react";
 import {
   Bookmark,
-  Download,
   ExternalLink,
-  FileSearch,
   Globe,
   History,
   Plus,
+  Send,
+  ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import { AsyncView } from "@/components/ui/AsyncView";
 import { ipc, toAppError } from "@/lib/ipc";
+import { useAppStore } from "@/stores/appStore";
 import type {
   AppError,
   BrowserBookmarkRecord,
-  BrowserDownloadRecord,
   BrowserHistoryRecord,
   BrowserProfileRecord,
   BrowserTabRecord,
   ExtractedPageData,
 } from "@/types/ipc";
 
-type SideTab = "dom" | "bookmarks" | "history" | "downloads";
-
+/**
+ * Clean ChatGPT-Operator-style Built-in Browser:
+ * - Chrome/Arc-style top tab strip + centered rounded address bar
+ * - One-click Live Native Webview window + clean reader/DOM inspector viewport
+ * - Floating bottom "Ask Juno about this page" bar + approval-gated form submit
+ */
 export function BrowserView() {
+  const setActiveNav = useAppStore((s) => s.setActiveNav);
   const [profiles, setProfiles] = useState<BrowserProfileRecord[]>([]);
-  const [profileId, setProfileId] = useState<string>("");
+  const [activeProfileId, setActiveProfileId] = useState<string>("");
   const [tabs, setTabs] = useState<BrowserTabRecord[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [urlInput, setUrlInput] = useState("https://example.com");
+  const [dom, setDom] = useState<ExtractedPageData | null>(null);
   const [bookmarks, setBookmarks] = useState<BrowserBookmarkRecord[]>([]);
   const [history, setHistory] = useState<BrowserHistoryRecord[]>([]);
-  const [downloads, setDownloads] = useState<BrowserDownloadRecord[]>([]);
-  const [extracted, setExtracted] = useState<ExtractedPageData | null>(null);
-  const [sideTab, setSideTab] = useState<SideTab>("dom");
+  const [drawer, setDrawer] = useState<"none" | "bookmarks" | "history">("none");
+  const [agentPrompt, setAgentPrompt] = useState("");
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
@@ -42,11 +49,23 @@ export function BrowserView() {
     let cancelled = false;
     ipc
       .listBrowserProfiles()
-      .then((profs) => {
+      .then(async (p) => {
         if (cancelled) return;
-        setProfiles(profs);
-        if (profs[0]) {
-          setProfileId(profs[0].id);
+        setProfiles(p);
+        const profId = p[0]?.id ?? "";
+        setActiveProfileId(profId);
+        if (profId) {
+          const [t, b, h] = await Promise.all([
+            ipc.listBrowserTabs(profId),
+            ipc.listBrowserBookmarks(profId),
+            ipc.listBrowserHistory(profId, 25),
+          ]);
+          if (cancelled) return;
+          setTabs(t);
+          setActiveTabId(t[0]?.id ?? null);
+          if (t[0]?.url) setUrlInput(t[0].url);
+          setBookmarks(b);
+          setHistory(h);
         }
         setError(null);
       })
@@ -61,410 +80,384 @@ export function BrowserView() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!profileId) return;
-    let cancelled = false;
-    Promise.all([
-      ipc.listBrowserTabs(profileId),
-      ipc.listBrowserBookmarks(profileId),
-      ipc.listBrowserHistory(profileId, 50),
-      ipc.listBrowserDownloads(profileId),
-    ])
-      .then(([t, b, h, d]) => {
-        if (cancelled) return;
-        setTabs(t);
-        setBookmarks(b);
-        setHistory(h);
-        setDownloads(d);
-        if (t[0]) {
-          const act = t.find((x) => x.is_active) ?? t[0];
-          setActiveTabId(act.id);
-          if (act.url !== "about:blank") setUrlInput(act.url);
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [profileId]);
-
-  const handleOpenTab = async () => {
-    if (!profileId) return;
-    try {
-      const tab = await ipc.openBrowserTab(profileId, null);
-      setTabs((prev) => [...prev, tab]);
-      setActiveTabId(tab.id);
-    } catch (err) {
-      setStatus(toAppError(err).message);
-    }
-  };
-
-  const handleNavigate = async () => {
-    if (!profileId || !urlInput.trim()) return;
+  const navigateAndExtract = async (targetUrl?: string) => {
+    const raw = (targetUrl ?? urlInput).trim();
+    if (!raw || !activeProfileId) return;
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    setUrlInput(normalized);
+    setBusy(true);
     setStatus(null);
     try {
       let tabId = activeTabId;
       if (!tabId) {
-        const created = await ipc.openBrowserTab(profileId, urlInput.trim());
+        const created = await ipc.openBrowserTab(activeProfileId, normalized);
         setTabs((prev) => [...prev, created]);
         setActiveTabId(created.id);
         tabId = created.id;
       } else {
-        const updated = await ipc.navigateBrowserTab(tabId, urlInput.trim());
+        const updated = await ipc.navigateBrowserTab(tabId, normalized);
         setTabs((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
       }
-      const dom = await ipc.extractBrowserPageDom(profileId, urlInput.trim());
-      setExtracted(dom);
-      setSideTab("dom");
-      setHistory(await ipc.listBrowserHistory(profileId, 50));
-      setStatus(`Loaded ${dom.title} (HTTP ${dom.status_code}). Untrusted DOM framed safely.`);
+      const extracted = await ipc.extractBrowserPageDom(activeProfileId, normalized);
+      setDom(extracted);
+      setHistory(await ipc.listBrowserHistory(activeProfileId, 25).catch(() => history));
     } catch (err) {
       setStatus(toAppError(err).message);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleCloseTab = async (id: string) => {
+  const handleOpenLiveWebview = async () => {
+    const raw = urlInput.trim();
+    if (!raw) return;
+    const normalized = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
     try {
-      await ipc.closeBrowserTab(id);
-      const next = tabs.filter((t) => t.id !== id);
-      setTabs(next);
-      if (activeTabId === id) {
-        setActiveTabId(next[0]?.id ?? null);
-      }
+      await ipc.openBrowserWebviewWindow(normalized, dom?.title || "Juno Browser");
+      setStatus(`Opened live isolated webview for ${normalized}`);
     } catch (err) {
       setStatus(toAppError(err).message);
     }
   };
 
   const handleBookmark = async () => {
-    if (!profileId || !urlInput.trim()) return;
+    if (!activeProfileId || !urlInput.trim()) return;
     try {
       const bm = await ipc.addBrowserBookmark(
-        profileId,
-        extracted?.title ?? urlInput.trim(),
+        activeProfileId,
+        dom?.title || urlInput.trim(),
         urlInput.trim(),
       );
       setBookmarks((prev) => [bm, ...prev]);
-      setStatus(`Bookmarked ${bm.title}.`);
+      setStatus(`Bookmarked ${bm.title}`);
     } catch (err) {
       setStatus(toAppError(err).message);
     }
   };
 
-  const handleDownload = async () => {
-    if (!profileId || !urlInput.trim()) return;
+  const handleCloseTab = async (tabId: string) => {
     try {
-      const dl = await ipc.downloadBrowserUrl(profileId, urlInput.trim());
-      setDownloads((prev) => [dl, ...prev]);
-      setSideTab("downloads");
-      setStatus(`Downloaded ${dl.filename} (${dl.size_bytes} bytes).`);
+      await ipc.closeBrowserTab(tabId);
+      setTabs((prev) => {
+        const next = prev.filter((t) => t.id !== tabId);
+        if (activeTabId === tabId) setActiveTabId(next[0]?.id ?? null);
+        return next;
+      });
     } catch (err) {
       setStatus(toAppError(err).message);
     }
   };
 
   return (
-    <div className="flex h-full flex-col">
-      {/* Top Tab Strip & Navigation Bar */}
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2.5 space-y-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {profiles.length > 0 && (
-            <select
-              value={profileId}
-              aria-label="Browser profile"
-              onChange={(e) => setProfileId(e.target.value)}
-              className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2 py-1 text-xs text-[var(--text-primary)]"
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          )}
-          {tabs.map((t) => (
-            <div
-              key={t.id}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs ${
-                activeTabId === t.id
-                  ? "border-[var(--accent)] bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                  : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
-              }`}
-            >
-              <button
-                type="button"
+    <div className="flex h-full flex-col overflow-hidden bg-[var(--bg-app)]">
+      {/* Sleek Arc/Chrome-style top tab bar + centered address bar */}
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 pt-3 pb-3">
+        <div className="mx-auto max-w-5xl space-y-2.5">
+          {/* Tab strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto">
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
                 onClick={() => {
-                  setActiveTabId(t.id);
-                  if (t.url !== "about:blank") setUrlInput(t.url);
+                  setActiveTabId(tab.id);
+                  setUrlInput(tab.url);
                 }}
-                className="max-w-[140px] truncate"
+                className={`group flex max-w-[200px] cursor-pointer items-center gap-2 rounded-full px-3 py-1 text-xs transition-colors ${
+                  activeTabId === tab.id
+                    ? "bg-[var(--bg-app)] font-medium text-[var(--text-primary)] shadow-xs border border-[var(--border-subtle)]"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                }`}
               >
-                {t.title}
-              </button>
+                <Globe className="h-3 w-3 shrink-0 opacity-60" />
+                <span className="truncate">{tab.title || tab.url}</span>
+                <button
+                  type="button"
+                  aria-label={`Close ${tab.title || tab.url}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    void handleCloseTab(tab.id);
+                  }}
+                  className="rounded-full p-0.5 opacity-0 hover:bg-[var(--bg-hover)] group-hover:opacity-100"
+                >
+                  <X className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              aria-label="New tab"
+              onClick={() => {
+                setActiveTabId(null);
+                setDom(null);
+                setUrlInput("https://");
+              }}
+              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Centered rounded address bar */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] px-4 py-1.5 shadow-xs focus-within:border-[var(--ring)]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" />
+              <input
+                type="url"
+                aria-label="Browser address bar"
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void navigateAndExtract();
+                }}
+                placeholder="Enter URL or search…"
+                className="flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
               <button
                 type="button"
-                aria-label={`Close ${t.title}`}
-                onClick={() => void handleCloseTab(t.id)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                disabled={busy}
+                onClick={() => void navigateAndExtract()}
+                className="rounded-full bg-[var(--accent)] px-3.5 py-1 text-[11.5px] font-medium text-[var(--accent-ink)] hover:opacity-90 disabled:opacity-50"
               >
-                <X className="h-3 w-3" />
+                {busy ? "Loading…" : "Navigate & Extract"}
               </button>
             </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => void handleOpenTab()}
-            aria-label="New tab"
-            className="rounded-lg border border-[var(--border-strong)] p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-          >
-            <Plus className="h-3.5 w-3.5" />
-          </button>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="url"
-            value={urlInput}
-            aria-label="Browser address bar"
-            onChange={(e) => setUrlInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void handleNavigate();
-            }}
-            placeholder="https://example.com"
-            className="min-w-[220px] flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-3 py-1.5 text-xs text-[var(--text-primary)]"
-          />
-          <button
-            type="button"
-            onClick={() => void handleNavigate()}
-            className="inline-flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-medium text-[var(--accent-ink)]"
-          >
-            <FileSearch className="h-3.5 w-3.5" />
-            Navigate & Extract
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              void ipc
-                .openBrowserWebviewWindow(profileId, urlInput.trim())
-                .catch((err) => setStatus(toAppError(err).message))
-            }
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-strong)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            Open Isolated Window
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleBookmark()}
-            aria-label="Bookmark page"
-            className="rounded-lg border border-[var(--border-strong)] p-1.5 text-[var(--text-primary)]"
-          >
-            <Bookmark className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleDownload()}
-            aria-label="Download URL"
-            className="rounded-lg border border-[var(--border-strong)] p-1.5 text-[var(--text-primary)]"
-          >
-            <Download className="h-3.5 w-3.5" />
-          </button>
+            <button
+              type="button"
+              onClick={() => void handleOpenLiveWebview()}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+              title="Open full interactive Tauri webview window"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Live Window
+            </button>
+
+            <button
+              type="button"
+              aria-label="Bookmark page"
+              onClick={() => void handleBookmark()}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-app)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Toggle history"
+              onClick={() => setDrawer((d) => (d === "history" ? "none" : "history"))}
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-subtle)] ${
+                drawer === "history"
+                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                  : "bg-[var(--bg-app)] text-[var(--text-secondary)]"
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {status && (
-        <p
-          role="status"
-          className="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 text-xs text-[var(--text-secondary)]"
-        >
-          {status}
-        </p>
-      )}
-
-      {/* Main Inspector & Library Tabs */}
-      <div className="flex min-h-0 flex-1 flex-col p-5 space-y-4 overflow-auto">
-        <div className="flex gap-1 border-b border-[var(--border-subtle)] pb-2" role="tablist">
-          {(
-            [
-              { id: "dom", label: "DOM & Forms", icon: Globe },
-              { id: "bookmarks", label: `Bookmarks (${bookmarks.length})`, icon: Bookmark },
-              { id: "history", label: `History (${history.length})`, icon: History },
-              { id: "downloads", label: `Downloads (${downloads.length})`, icon: Download },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={sideTab === t.id}
-              onClick={() => setSideTab(t.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                sideTab === t.id
-                  ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
-                  : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              }`}
+      {/* Main clean browser viewport */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
+        <div className="mx-auto max-w-4xl space-y-5">
+          {status && (
+            <p
+              role="status"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-xs text-[var(--text-secondary)]"
             >
-              {t.label}
-            </button>
-          ))}
-        </div>
+              {status}
+            </p>
+          )}
 
-        <AsyncView state={loading ? "loading" : error ? "error" : "ready"} error={error}>
-          {sideTab === "dom" &&
-            (extracted ? (
-              <div className="space-y-4">
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                    {extracted.title}
-                  </h3>
-                  <p className="mt-0.5 font-mono text-[11px] text-[var(--text-muted)]">
-                    {extracted.url} · HTTP {extracted.status_code} · Zero privileged IPC on external
-                    pages
-                  </p>
-                  <p className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]">
-                    {extracted.text_excerpt || "(No readable text extracted)"}
-                  </p>
+          {drawer === "history" && (
+            <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-[var(--text-primary)]">
+                <span>Recent History &amp; Bookmarks</span>
+                <button
+                  type="button"
+                  onClick={() => setDrawer("none")}
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="grid gap-1.5 sm:grid-cols-2">
+                {bookmarks.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setDrawer("none");
+                      void navigateAndExtract(b.url);
+                    }}
+                    className="flex items-center gap-2 rounded-xl bg-[var(--bg-app)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
+                  >
+                    <Bookmark className="h-3 w-3 shrink-0 text-[var(--accent-warm)]" />
+                    <span className="truncate font-medium">{b.title}</span>
+                  </button>
+                ))}
+                {history.slice(0, 6).map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => {
+                      setDrawer("none");
+                      void navigateAndExtract(h.url);
+                    }}
+                    className="flex items-center gap-2 rounded-xl bg-[var(--bg-app)] px-3 py-2 text-left text-xs hover:bg-[var(--bg-hover)]"
+                  >
+                    <History className="h-3 w-3 shrink-0 text-[var(--text-muted)]" />
+                    <span className="truncate">{h.title || h.url}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <AsyncView state={loading ? "loading" : error ? "error" : "ready"} error={error}>
+            {!dom ? (
+              <div className="flex flex-col items-center justify-center rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-16 text-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-elevated)]">
+                  <Globe className="h-6 w-6 text-[var(--text-secondary)]" />
+                </div>
+                <h3 className="mt-4 text-base font-semibold text-[var(--text-primary)]">
+                  Juno Isolated Browser
+                </h3>
+                <p className="mt-1 max-w-md text-xs text-[var(--text-secondary)]">
+                  Enter any URL above to browse safely with zero privileged IPC, or open a full
+                  live webview window. Profile:{" "}
+                  <span className="font-medium text-[var(--text-primary)]">
+                    {profiles.find((p) => p.id === activeProfileId)?.name ?? "Default"}
+                  </span>
+                  .
+                </p>
+                <div className="mt-5 flex flex-wrap justify-center gap-2">
+                  {["https://example.com", "https://news.ycombinator.com", "https://github.com"].map(
+                    (sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => void navigateAndExtract(sample)}
+                        className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] px-3.5 py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                      >
+                        {sample.replace("https://", "")}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+            ) : (
+              <article className="space-y-5 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 shadow-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+                  <div className="min-w-0">
+                    <h3 className="text-lg font-semibold text-[var(--text-primary)]">
+                      {dom.title}
+                    </h3>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--text-muted)]">
+                      {dom.url} · HTTP {dom.status_code}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenLiveWebview()}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Interact in Live Window
+                  </button>
                 </div>
 
-                {extracted.form_fields.length > 0 && (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-semibold text-[var(--text-primary)]">
-                        Detected Form Fields ({extracted.form_fields.length})
-                      </h4>
+                <p className="whitespace-pre-wrap text-[13.5px] leading-relaxed text-[var(--text-primary)]">
+                  {dom.text_excerpt}
+                </p>
+
+                {dom.links.length > 0 && (
+                  <div className="space-y-2 pt-2">
+                    <h4 className="text-xs font-semibold text-[var(--text-secondary)]">
+                      Quick Links ({dom.links.length})
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {dom.links.slice(0, 10).map((lnk, i) => (
+                        <button
+                          key={`${lnk.href}-${i}`}
+                          type="button"
+                          onClick={() => void navigateAndExtract(lnk.href)}
+                          className="max-w-[260px] truncate rounded-full border border-[var(--border-subtle)] bg-[var(--bg-app)] px-3 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        >
+                          {lnk.text || lnk.href}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {dom.form_fields.length > 0 && (
+                  <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-app)] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
+                        Detected Form Fields ({dom.form_fields.length})
+                      </span>
                       <button
                         type="button"
                         onClick={() =>
                           void ipc
                             .requestBrowserFormSubmitApproval(
-                              profileId,
-                              extracted.url,
-                              extracted.form_fields.map((f) => f.name),
+                              activeProfileId,
+                              dom.url,
+                              dom.form_fields.map((f) => f.name),
                             )
-                            .then((id) =>
-                              setStatus(
-                                `Form submit approval ${id} queued in Settings → Security.`,
-                              ),
+                            .then(() =>
+                              setStatus("Form submission queued in ApprovalQueue for review."),
                             )
                             .catch((err) => setStatus(toAppError(err).message))
                         }
-                        className="rounded-lg border border-[var(--border-strong)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+                        className="rounded-full bg-[var(--accent)] px-3 py-1 text-[11px] font-medium text-[var(--accent-ink)]"
                       >
-                        Request Form Submit Approval
+                        Request Approval to Submit
                       </button>
                     </div>
-                    <ul className="grid gap-1.5 sm:grid-cols-2">
-                      {extracted.form_fields.map((f, i) => (
-                        <li
-                          key={i}
-                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-1.5 text-xs"
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {dom.form_fields.map((f, idx) => (
+                        <span
+                          key={`${f.name}-${idx}`}
+                          className="rounded-full bg-[var(--bg-surface)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]"
                         >
-                          <span className="font-mono text-[var(--text-primary)]">{f.name}</span>{" "}
-                          <span className="text-[var(--text-muted)]">({f.input_type})</span>
-                        </li>
+                          {f.name} ({f.input_type})
+                        </span>
                       ))}
-                    </ul>
+                    </div>
                   </div>
                 )}
+              </article>
+            )}
+          </AsyncView>
+        </div>
+      </div>
 
-                {extracted.links.length > 0 && (
-                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-                    <h4 className="text-xs font-semibold text-[var(--text-primary)]">
-                      Extracted Links ({extracted.links.length})
-                    </h4>
-                    <ul className="mt-2 max-h-48 space-y-1 overflow-auto text-xs">
-                      {extracted.links.map((l, i) => (
-                        <li key={i} className="truncate text-[var(--text-secondary)]">
-                          {l.text} — <span className="font-mono text-[10px]">{l.href}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <p className="text-xs text-[var(--text-muted)]">
-                Enter an HTTP(S) URL and click Navigate & Extract to inspect its DOM, links, and
-                forms, or open it in an isolated zero-IPC WebviewWindow.
-              </p>
-            ))}
-
-          {sideTab === "bookmarks" && (
-            <ul className="space-y-1.5">
-              {bookmarks.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">No bookmarks saved yet.</p>
-              ) : (
-                bookmarks.map((b) => (
-                  <li
-                    key={b.id}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setUrlInput(b.url)}
-                      className="truncate text-left text-[var(--text-primary)] hover:underline"
-                    >
-                      {b.title} <span className="font-mono text-[10px] text-[var(--text-muted)]">{b.url}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void ipc
-                          .deleteBrowserBookmark(b.id)
-                          .then(() => setBookmarks((prev) => prev.filter((x) => x.id !== b.id)))
-                      }
-                      className="text-[11px] text-[#df6c65]"
-                    >
-                      Remove
-                    </button>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-
-          {sideTab === "history" && (
-            <ul className="space-y-1.5">
-              {history.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">No browsing history yet.</p>
-              ) : (
-                history.map((h) => (
-                  <li
-                    key={h.id}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  >
-                    <span className="truncate text-[var(--text-primary)]">{h.url}</span>
-                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                      {h.visited_at}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-
-          {sideTab === "downloads" && (
-            <ul className="space-y-1.5">
-              {downloads.length === 0 ? (
-                <p className="text-xs text-[var(--text-muted)]">No downloads yet.</p>
-              ) : (
-                downloads.map((d) => (
-                  <li
-                    key={d.id}
-                    className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2 text-xs"
-                  >
-                    <span className="text-[var(--text-primary)]">
-                      {d.filename} ({d.size_bytes} bytes)
-                    </span>
-                    <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                      {d.status}
-                    </span>
-                  </li>
-                ))
-              )}
-            </ul>
-          )}
-        </AsyncView>
+      {/* ChatGPT-Operator-style bottom agent bar */}
+      <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-3">
+        <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-app)] px-4 py-1.5">
+          <Sparkles className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
+          <input
+            type="text"
+            value={agentPrompt}
+            onChange={(e) => setAgentPrompt(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && agentPrompt.trim()) {
+                setActiveNav("chat");
+              }
+            }}
+            placeholder="Ask Juno to summarize, research, or act on this page…"
+            className="flex-1 bg-transparent text-[13px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={() => setActiveNav("chat")}
+            className="inline-flex items-center gap-1 rounded-full bg-[var(--accent)] px-3 py-1 text-xs font-medium text-[var(--accent-ink)]"
+          >
+            <Send className="h-3 w-3" />
+            Ask Juno
+          </button>
+        </div>
       </div>
     </div>
   );

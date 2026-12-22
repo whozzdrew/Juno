@@ -29,9 +29,6 @@ import { NAV_ITEMS } from "@/types/nav";
 const ChatView = lazy(() =>
   import("@/features/chat/ChatView").then((m) => ({ default: m.ChatView })),
 );
-const ChainsView = lazy(() =>
-  import("@/features/chains/ChainsView").then((m) => ({ default: m.ChainsView })),
-);
 const CreativeView = lazy(() =>
   import("@/features/creative/CreativeView").then((m) => ({ default: m.CreativeView })),
 );
@@ -142,7 +139,7 @@ export function App() {
     if (activeNav === "projects") return <ProjectsView />;
     if (activeNav === "agents") return <AgentsView />;
     if (activeNav === "swarms") return <SwarmsView />;
-    if (activeNav === "chains") return <ChainsView />;
+    if (activeNav === "chains") return <WorkflowsView initialTab="visual" />;
     if (activeNav === "workflows") return <WorkflowsView />;
     if (activeNav === "computer") return <ComputerView />;
     if (activeNav === "browser") return <BrowserView />;

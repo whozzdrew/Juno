@@ -211,6 +211,282 @@ fn enrich_chat_input_with_agent(core: &juno_core::JunoCore, input: &mut SendMess
     }
 }
 
+fn parse_tool_calls(text: &str) -> Vec<(String, serde_json::Value)> {
+    let mut calls = Vec::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("[[TOOL:") {
+        let after = &rest[start + 7..];
+        let Some(end) = after.find("]]") else {
+            break;
+        };
+        let body = &after[..end];
+        if let Some(pipe) = body.find('|') {
+            let name = body[..pipe].trim().to_owned();
+            let raw_args = body[pipe + 1..].trim();
+            let args = serde_json::from_str::<serde_json::Value>(raw_args)
+                .unwrap_or_else(|_| serde_json::json!({}));
+            if !name.is_empty() {
+                calls.push((name, args));
+            }
+        }
+        rest = &after[end + 2..];
+    }
+    calls
+}
+
+fn execute_chat_tool(
+    state: &AppState,
+    conversation_id: &str,
+    tool_name: &str,
+    args: &serde_json::Value,
+) -> (String, Option<String>) {
+    let _ = state
+        .core
+        .audit
+        .append(juno_core::permissions::AuditEntryInput {
+            actor_type: "agent".to_owned(),
+            actor_id: Some("juno".to_owned()),
+            run_id: None,
+            domain: "computer".to_owned(),
+            action: format!("chat_tool.{tool_name}"),
+            resource: conversation_id.to_owned(),
+            decision: "allow".to_owned(),
+            approval_id: None,
+            rule_id: None,
+            tainted: false,
+            summary: format!("Chat tool {tool_name} invoked"),
+            outcome: "started".to_owned(),
+            error_code: None,
+        });
+
+    match tool_name {
+        "open_app" => {
+            let app_name = args
+                .get("app_name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if app_name.is_empty() {
+                return ("Missing app_name argument.".to_owned(), None);
+            }
+            match state.computer_hw.launch_or_focus_app(app_name) {
+                Ok(()) => (format!("Opened and focused macOS app: {app_name}"), None),
+                Err(e) => (format!("Failed to open {app_name}: {}", e.message), None),
+            }
+        }
+        "capture_screen" => {
+            let tmp_png =
+                std::env::temp_dir().join(format!("juno_chat_screen_{}.png", uuid::Uuid::now_v7()));
+            match state.computer_hw.capture_display_png(None, &tmp_png) {
+                Ok((w, h)) => {
+                    let bytes = std::fs::read(&tmp_png).unwrap_or_default();
+                    let _ = std::fs::remove_file(&tmp_png);
+                    let att_id = if !bytes.is_empty() {
+                        state
+                            .core
+                            .chat
+                            .add_attachment(
+                                conversation_id,
+                                "screen_capture.png",
+                                "image/png",
+                                &bytes,
+                            )
+                            .ok()
+                            .map(|a| a.id)
+                    } else {
+                        None
+                    };
+                    let windows_summary = state
+                        .computer_hw
+                        .list_windows()
+                        .map(|ws| {
+                            ws.into_iter()
+                                .take(8)
+                                .map(|win| format!("{} ({})", win.app_name, win.window_title))
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        })
+                        .unwrap_or_default();
+                    (
+                        format!(
+                            "Captured live macOS screen ({w}x{h}) and attached it for inspection. Open windows: {windows_summary}"
+                        ),
+                        att_id,
+                    )
+                }
+                Err(e) => (format!("Screen capture failed: {}", e.message), None),
+            }
+        }
+        "list_windows" => match state.computer_hw.list_windows() {
+            Ok(ws) => {
+                let list = ws
+                    .into_iter()
+                    .take(15)
+                    .map(|w| format!("- {} — {}", w.app_name, w.window_title))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                (format!("Open macOS windows:\n{list}"), None)
+            }
+            Err(e) => (format!("Could not list windows: {}", e.message), None),
+        },
+        "computer_click" => {
+            let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+            let button = args
+                .get("button")
+                .and_then(|v| v.as_str())
+                .unwrap_or("left");
+            let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(1) as u32;
+            match state.computer_hw.click(x, y, button, count) {
+                Ok(()) => (
+                    format!("Clicked ({x:.0}, {y:.0}) with {button} button."),
+                    None,
+                ),
+                Err(e) => (format!("Click failed: {}", e.message), None),
+            }
+        }
+        "computer_type" => {
+            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("");
+            match state.computer_hw.type_text(text) {
+                Ok(()) => (format!("Typed text ({} chars).", text.len()), None),
+                Err(e) => (format!("Type failed: {}", e.message), None),
+            }
+        }
+        "computer_hotkey" => {
+            let chord = args.get("chord").and_then(|v| v.as_str()).unwrap_or("");
+            match state.computer_hw.press_hotkey(chord) {
+                Ok(()) => (format!("Pressed hotkey: {chord}"), None),
+                Err(e) => (format!("Hotkey failed: {}", e.message), None),
+            }
+        }
+        "computer_scroll" => {
+            let dy = args.get("delta_y").and_then(|v| v.as_i64()).unwrap_or(-3) as i32;
+            match state.computer_hw.scroll(dy) {
+                Ok(()) => (format!("Scrolled by {dy}."), None),
+                Err(e) => (format!("Scroll failed: {}", e.message), None),
+            }
+        }
+        "create_task" => {
+            let title = args
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Untitled task");
+            let notes = args.get("notes").and_then(|v| v.as_str()).unwrap_or("");
+            match state
+                .core
+                .productivity
+                .create_task(title, notes, "medium", None, None)
+            {
+                Ok(t) => (format!("Created task '{}' (id: {}).", t.title, t.id), None),
+                Err(e) => (format!("Failed to create task: {}", e.message), None),
+            }
+        }
+        "create_note" => {
+            let title = args
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Untitled note");
+            let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            match state
+                .core
+                .productivity
+                .create_note(title, content, Vec::new())
+            {
+                Ok(n) => (format!("Saved note '{}' (id: {}).", n.title, n.id), None),
+                Err(e) => (format!("Failed to save note: {}", e.message), None),
+            }
+        }
+        "save_memory" => {
+            let title = args
+                .get("title")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Memory");
+            let content = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
+            match state
+                .core
+                .memory
+                .create(juno_core::memory::CreateMemoryInput {
+                    scope: "user".to_owned(),
+                    project_id: None,
+                    agent_id: None,
+                    conversation_id: Some(conversation_id.to_owned()),
+                    kind: "fact".to_owned(),
+                    title: title.to_owned(),
+                    content: content.to_owned(),
+                    source_type: Some("chat".to_owned()),
+                    source_id: None,
+                }) {
+                Ok(m) => (format!("Saved memory '{}' (id: {}).", m.title, m.id), None),
+                Err(e) => (format!("Failed to save memory: {}", e.message), None),
+            }
+        }
+        "create_agent" => {
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Custom Agent");
+            let role = args
+                .get("role")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Specialist");
+            let sys = args
+                .get("system_prompt")
+                .and_then(|v| v.as_str())
+                .unwrap_or("You are a helpful specialist agent inside Juno.");
+            match state
+                .core
+                .agents
+                .create(juno_core::agents::CreateAgentInput {
+                    slug: None,
+                    name: name.to_owned(),
+                    role: role.to_owned(),
+                    description: format!("{role} created via Chat"),
+                    personality: "Focused and clear".to_owned(),
+                    specialization: role.to_owned(),
+                    system_prompt: sys.to_owned(),
+                    provider_id: None,
+                    model_id: None,
+                    memory_enabled: true,
+                    memory_scopes: vec!["agent".to_owned(), "project".to_owned()],
+                    max_steps: 8,
+                    max_tokens_per_run: 16000,
+                    budget_limit_usd: None,
+                    avatar: None,
+                    tool_grants: Vec::new(),
+                }) {
+                Ok(a) => (format!("Created agent '{}' ({}).", a.name, a.role), None),
+                Err(e) => (format!("Failed to create agent: {}", e.message), None),
+            }
+        }
+        "create_workflow" => {
+            let name = args
+                .get("name")
+                .and_then(|v| v.as_str())
+                .unwrap_or("New Workflow");
+            let desc = args
+                .get("description")
+                .and_then(|v| v.as_str())
+                .unwrap_or("Created via Chat");
+            match state.core.productivity.save_workflow(
+                None,
+                name,
+                desc,
+                "manual",
+                None,
+                Vec::new(),
+                true,
+            ) {
+                Ok(w) => (
+                    format!("Created workflow '{}' (id: {}).", w.name, w.id),
+                    None,
+                ),
+                Err(e) => (format!("Failed to create workflow: {}", e.message), None),
+            }
+        }
+        _ => (format!("Unknown tool: {tool_name}"), None),
+    }
+}
+
 #[tauri::command]
 pub async fn send_chat_message(
     state: State<'_, AppState>,
@@ -218,13 +494,86 @@ pub async fn send_chat_message(
     on_chunk: Channel<ChatStreamChunk>,
 ) -> Result<MessageRecord, AppError> {
     enrich_chat_input_with_agent(&state.core, &mut input);
-    state
+    let conv_id = input.conversation_id.clone();
+    let agent_key = input.agent_key.clone();
+    let model_id = input.model_id.clone();
+    let sys_override = input.system_prompt_override.clone();
+
+    let mut reply = state
         .core
         .chat
         .stream_reply(input, false, |chunk| {
             let _ = on_chunk.send(chunk);
         })
-        .await
+        .await?;
+
+    // Agentic tool-execution loop (up to 3 sequential tool steps per user turn).
+    for _step in 0..3 {
+        let calls = parse_tool_calls(&reply.content);
+        if calls.is_empty() {
+            break;
+        }
+        let mut tool_outputs = Vec::new();
+        let mut next_attachments = Vec::new();
+        for (name, args) in calls {
+            let (out, att_id) = if name == "browser_open" {
+                let url = args.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                let profile_id = state
+                    .core
+                    .browser
+                    .list_profiles()
+                    .ok()
+                    .and_then(|ps| ps.into_iter().next().map(|p| p.id))
+                    .unwrap_or_default();
+                match state.core.browser.extract_page_dom(&profile_id, url).await {
+                    Ok(dom) => (
+                        format!(
+                            "Opened and read {} — Title: '{}'\nContent excerpt:\n{}",
+                            url,
+                            dom.title,
+                            dom.text_excerpt.chars().take(1800).collect::<String>()
+                        ),
+                        None,
+                    ),
+                    Err(e) => (
+                        format!("Browser open failed for {url}: {}", e.message),
+                        None,
+                    ),
+                }
+            } else {
+                execute_chat_tool(&state, &conv_id, &name, &args)
+            };
+            tool_outputs.push(format!("[Tool `{name}` result]: {out}"));
+            if let Some(id) = att_id {
+                next_attachments.push(id);
+            }
+        }
+
+        // Feed real tool results (and any captured screen PNG!) back to Juno for her final response.
+        let followup = SendMessageInput {
+            conversation_id: conv_id.clone(),
+            content: format!(
+                "Tool execution completed on the user's Mac:\n{}\n\nNow give the user a concise, helpful response (or call another [[TOOL:...]] if another step is needed).",
+                tool_outputs.join("\n")
+            ),
+            parent_message_id: Some(reply.id.clone()),
+            model_id: model_id.clone(),
+            attachment_ids: next_attachments,
+            execution_mode_override: Some("chat".to_owned()),
+            voice_session_id: None,
+            agent_key: agent_key.clone(),
+            system_prompt_override: sys_override.clone(),
+        };
+        reply = state
+            .core
+            .chat
+            .stream_reply(followup, true, |chunk| {
+                let _ = on_chunk.send(chunk);
+            })
+            .await?;
+    }
+
+    Ok(reply)
 }
 
 #[tauri::command]
