@@ -3,26 +3,6 @@ window.addEventListener("DOMContentLoaded", () => {
     window.lucide.createIcons();
   }
 
-  if (typeof window.Lenis === "function") {
-    const lenis = new window.Lenis({ duration: 1.05, smoothWheel: true });
-    function raf(time) {
-      lenis.raf(time);
-      window.requestAnimationFrame(raf);
-    }
-    window.requestAnimationFrame(raf);
-  }
-
-  if (window.gsap) {
-    window.gsap.from(".hero-anim", {
-      y: 16,
-      opacity: 0,
-      duration: 0.72,
-      stagger: 0.08,
-      ease: "power3.out",
-      clearProps: "all",
-    });
-  }
-
   // 1. Interactive Juno App Demo inside Hero (all 8 unique 3D shapes + live group-chat + views)
   const DEMO_AGENTS = [
     {
@@ -559,22 +539,60 @@ window.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // 5. Smooth voice pill wave bars
+  // 5. GPU-composited voice pill wave bars (zero layout thrash, auto-pauses when off-screen)
+  const pillEntries = Array.from(document.querySelectorAll(".voice-pill")).map((pill) => ({
+    pill,
+    bars: Array.from(pill.querySelectorAll(".vp-bar")),
+    visible: false,
+  }));
+
+  let rafId = 0;
+  let lastFrame = 0;
+
   function animatePills(ts) {
-    const t = ts * 0.0055;
-    document.querySelectorAll(".voice-pill").forEach((pill) => {
-      const active = pill.classList.contains("active");
-      pill.querySelectorAll(".vp-bar").forEach((bar, i) => {
-        if (!active) {
-          bar.style.height = "4.5px";
-        } else {
-          const cw = 1 - Math.abs(i - 4.5) / 5.5;
-          const w = 0.5 + 0.5 * Math.sin(t + i * 0.72) * Math.cos(t * 0.63 - i * 0.35);
-          bar.style.height = `${Math.round(7 + w * 18 * (0.45 + cw * 0.75))}px`;
+    rafId = 0;
+    const anyVisible = pillEntries.some((e) => e.visible);
+    if (!anyVisible) return;
+
+    if (ts - lastFrame >= 33) {
+      lastFrame = ts;
+      const t = ts * 0.0055;
+      for (const entry of pillEntries) {
+        if (!entry.visible) continue;
+        const active = entry.pill.classList.contains("active");
+        for (let i = 0; i < entry.bars.length; i += 1) {
+          const bar = entry.bars[i];
+          if (!active) {
+            bar.style.transform = "scaleY(0.2)";
+          } else {
+            const cw = 1 - Math.abs(i - 4.5) / 5.5;
+            const w = 0.5 + 0.5 * Math.sin(t + i * 0.72) * Math.cos(t * 0.63 - i * 0.35);
+            const scale = (0.3 + w * 0.75 * (0.45 + cw * 0.75)).toFixed(3);
+            bar.style.transform = `scaleY(${scale})`;
+          }
         }
-      });
-    });
-    window.requestAnimationFrame(animatePills);
+      }
+    }
+    rafId = window.requestAnimationFrame(animatePills);
+  }
+
+  if ("IntersectionObserver" in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const ioEntry of entries) {
+          const match = pillEntries.find((p) => p.pill === ioEntry.target);
+          if (match) match.visible = ioEntry.isIntersecting;
+        }
+        if (!rafId && pillEntries.some((e) => e.visible)) {
+          rafId = window.requestAnimationFrame(animatePills);
+        }
+      },
+      { threshold: 0.05 },
+    );
+    for (const entry of pillEntries) io.observe(entry.pill);
+  } else {
+    for (const entry of pillEntries) entry.visible = true;
+    rafId = window.requestAnimationFrame(animatePills);
   }
 
   syncTopPill();
@@ -582,5 +600,4 @@ window.addEventListener("DOMContentLoaded", () => {
   renderState("listening");
   renderUc("briefing");
   renderCli("status");
-  window.requestAnimationFrame(animatePills);
 });

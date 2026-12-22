@@ -135,9 +135,9 @@ kbd {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: rgba(252, 251, 248, 0.86);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: rgba(252, 251, 248, 0.94);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
 
@@ -685,10 +685,12 @@ kbd {
 
 .vp-bar {
   width: 4.5px;
-  height: 4.5px;
+  height: 22px;
   border-radius: 999px;
   background: #737373;
-  transition: height 0.12s ease, background-color 0.2s ease;
+  transform: scaleY(0.2);
+  will-change: transform;
+  transition: transform 0.08s linear, background-color 0.2s ease;
 }
 
 .voice-pill.active .vp-bar {
@@ -698,6 +700,8 @@ kbd {
 /* Shared Section Rhythm (.fs) */
 .fs {
   padding: 96px 24px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 560px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1083,9 +1087,8 @@ kbd {
 }
 
 .os-card {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   border-radius: 20px;
   padding: 20px;
   box-shadow: var(--sh-sm);
@@ -1106,11 +1109,9 @@ kbd {
 .os-cli {
   margin-top: 32px;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(255, 255, 255, 0.92);
   color: var(--ink);
-  border: 1px solid rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   padding: 18px 22px;
   box-shadow: var(--sh-sm);
 }
@@ -1506,11 +1507,9 @@ kbd {
   transform: translateX(-50%);
   width: 260px;
   border-radius: 24px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  background: rgba(255, 255, 255, 0.98);
   border: 1px solid rgba(7, 26, 49, 0.12);
-  box-shadow: 0 22px 54px rgba(7, 26, 49, 0.18);
+  box-shadow: 0 18px 40px rgba(7, 26, 49, 0.15);
   padding: 7px;
   z-index: 30;
   display: grid;
