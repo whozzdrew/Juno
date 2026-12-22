@@ -198,6 +198,10 @@ async fn run_ptt_capture_and_transcribe(
         Err(_) => return,
     };
 
+    if let Ok(mut stop_guard) = state.mic_stop.write() {
+        *stop_guard = stop_token.clone();
+    }
+
     // Link session cancellation (e.g. Escape / cancel_voice_session) to stop_token.
     let stop_linked = stop_token.clone();
     let aborted_linked = aborted.clone();
@@ -298,27 +302,8 @@ async fn run_ptt_capture_and_transcribe(
     );
 
     let wav_bytes = encode_pcm_wav_16bit(&captured.samples, captured.sample_rate);
-    let transcript_res = match settings.stt_engine {
-        SttEngineKind::CloudOpenai | SttEngineKind::LocalWhisper => {
-            match resolve_stt_endpoint_core(&state.core, &settings) {
-                Ok((base_url, api_key)) => {
-                    voice_providers::transcribe_openai_compatible(
-                        &base_url,
-                        &settings.stt_model,
-                        Some(&settings.stt_language),
-                        api_key.as_ref(),
-                        wav_bytes,
-                        &state.core.redactor,
-                    )
-                    .await
-                }
-                Err(e) => Err(e),
-            }
-        }
-        SttEngineKind::AppleSpeech => Err(AppError::unsupported_platform(
-            "Configure OpenAI Whisper or a local whisper.cpp HTTP endpoint in Settings → Voice.",
-        )),
-    };
+    let transcript_res =
+        transcribe_wav_smart(&state.core, state.voice_hw.clone(), &settings, wav_bytes).await;
 
     match transcript_res {
         Ok(tr) if !tr.text.is_empty() => {
@@ -493,6 +478,15 @@ pub async fn list_voice_sessions(
         .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
 }
 
+/// Stops active microphone recording cleanly so captured speech is transcribed and sent to Juno.
+#[tauri::command]
+pub fn finish_voice_capture(state: State<'_, AppState>) -> Result<(), AppError> {
+    if let Ok(tok) = state.mic_stop.read() {
+        tok.cancel();
+    }
+    Ok(())
+}
+
 /// Immediately interrupts any in-flight TTS playback or microphone capture (barge-in / Escape).
 #[tauri::command]
 pub fn cancel_voice_session(app: AppHandle, state: State<'_, AppState>) -> Result<(), AppError> {
@@ -500,6 +494,9 @@ pub fn cancel_voice_session(app: AppHandle, state: State<'_, AppState>) -> Resul
         tok.cancel();
     }
     state.core.voice.cancel_active();
+    if let Ok(tok) = state.mic_stop.read() {
+        tok.cancel();
+    }
     emit_level(&app, VoiceLevelFrame::idle());
     Ok(())
 }
@@ -519,10 +516,23 @@ pub async fn capture_and_transcribe_voice(
     }
 
     let settings = state.core.voice.load_settings()?;
-    let (session, cancel_token) = state
+    let (session, session_cancel) = state
         .core
         .voice
         .start_session(&mode, conversation_id, true)?;
+
+    let stop_token = CancellationToken::new();
+    let aborted = Arc::new(AtomicBool::new(false));
+    if let Ok(mut guard) = state.mic_stop.write() {
+        *guard = stop_token.clone();
+    }
+    let stop_linked = stop_token.clone();
+    let aborted_linked = aborted.clone();
+    tauri::async_runtime::spawn(async move {
+        session_cancel.cancelled().await;
+        aborted_linked.store(true, Ordering::Release);
+        stop_linked.cancel();
+    });
 
     position_and_show_voice_pill(&app, false);
     emit_level(
@@ -546,19 +556,28 @@ pub async fn capture_and_transcribe_voice(
     } else {
         None
     };
-    let max_sec = max_seconds.unwrap_or(30);
+    let max_sec = max_seconds.unwrap_or(20);
 
     let capture_res = tauri::async_runtime::spawn_blocking(move || {
         hw.capture_microphone(
             input_dev.as_deref(),
             vad_thresh,
             max_sec,
-            cancel_token,
+            stop_token,
             Arc::new(move |frame| emit_level(&app_for_cb, frame)),
         )
     })
     .await
     .map_err(|e| AppError::internal(format!("Capture task join error: {e}")))?;
+
+    if aborted.load(Ordering::Acquire) {
+        let _ = state
+            .core
+            .voice
+            .finish_session(&session.id, "cancelled", None, None);
+        emit_level(&app, VoiceLevelFrame::idle());
+        return Err(AppError::cancelled("Voice capture cancelled."));
+    }
 
     let captured = match capture_res {
         Ok(c) => c,
@@ -619,23 +638,8 @@ pub async fn capture_and_transcribe_voice(
     );
 
     let wav_bytes = encode_pcm_wav_16bit(&captured.samples, captured.sample_rate);
-    let transcript_res = match settings.stt_engine {
-        SttEngineKind::CloudOpenai | SttEngineKind::LocalWhisper => {
-            let (base_url, api_key) = resolve_stt_endpoint(&state, &settings)?;
-            voice_providers::transcribe_openai_compatible(
-                &base_url,
-                &settings.stt_model,
-                Some(&settings.stt_language),
-                api_key.as_ref(),
-                wav_bytes,
-                &state.core.redactor,
-            )
-            .await
-        }
-        SttEngineKind::AppleSpeech => Err(AppError::unsupported_platform(
-            "On-device Apple SFSpeechRecognizer requires interactive macOS Speech Recognition authorization; configure OpenAI Whisper or a local whisper.cpp HTTP endpoint in Settings → Voice.",
-        )),
-    };
+    let transcript_res =
+        transcribe_wav_smart(&state.core, state.voice_hw.clone(), &settings, wav_bytes).await;
 
     match transcript_res {
         Ok(tr) => {
@@ -843,11 +847,55 @@ pub async fn delete_kokoro_tts_model(
         .map_err(|e| AppError::internal(format!("Task join error: {e}")))?
 }
 
-fn resolve_stt_endpoint(
-    state: &State<'_, AppState>,
+async fn transcribe_wav_smart(
+    core: &JunoCore,
+    hw: Arc<dyn crate::platform::voice::VoiceHardware>,
     settings: &VoiceSettings,
-) -> Result<(String, Option<secrecy::SecretString>), AppError> {
-    resolve_stt_endpoint_core(&state.core, settings)
+    wav_bytes: Vec<u8>,
+) -> Result<voice_providers::SttTranscript, AppError> {
+    match settings.stt_engine {
+        SttEngineKind::AppleSpeech => {
+            let lang = settings.stt_language.clone();
+            let text = tauri::async_runtime::spawn_blocking(move || {
+                hw.transcribe_wav_apple_speech(&wav_bytes, Some(&lang))
+            })
+            .await
+            .map_err(|e| AppError::internal(format!("Apple Speech join error: {e}")))??;
+            Ok(voice_providers::SttTranscript {
+                text,
+                language: Some(settings.stt_language.clone()),
+            })
+        }
+        SttEngineKind::CloudOpenai | SttEngineKind::LocalWhisper => {
+            match resolve_stt_endpoint_core(core, settings) {
+                Ok((base_url, api_key)) => {
+                    voice_providers::transcribe_openai_compatible(
+                        &base_url,
+                        &settings.stt_model,
+                        Some(&settings.stt_language),
+                        api_key.as_ref(),
+                        wav_bytes,
+                        &core.redactor,
+                    )
+                    .await
+                }
+                Err(_) => {
+                    // Automatic zero-key fallback to built-in macOS Speech.framework so voice works
+                    // out of the box even when using OpenRouter, Ollama, Gemini, or Anthropic.
+                    let lang = settings.stt_language.clone();
+                    let text = tauri::async_runtime::spawn_blocking(move || {
+                        hw.transcribe_wav_apple_speech(&wav_bytes, Some(&lang))
+                    })
+                    .await
+                    .map_err(|e| AppError::internal(format!("Apple Speech join error: {e}")))??;
+                    Ok(voice_providers::SttTranscript {
+                        text,
+                        language: Some(settings.stt_language.clone()),
+                    })
+                }
+            }
+        }
+    }
 }
 
 fn resolve_stt_endpoint_core(

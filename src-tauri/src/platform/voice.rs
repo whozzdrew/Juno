@@ -72,6 +72,14 @@ pub trait VoiceHardware: Send + Sync {
     /// is true so pressing Fn/Globe does not open the macOS Emoji & Symbols picker.
     fn set_globe_emoji_suppressed(&self, suppressed: bool) -> AppResult<()>;
 
+    /// Transcribes 16-bit PCM WAV bytes on-device via macOS `Speech.framework` (`SFSpeechRecognizer`)
+    /// with zero API key required.
+    fn transcribe_wav_apple_speech(
+        &self,
+        wav_bytes: &[u8],
+        language: Option<&str>,
+    ) -> AppResult<String>;
+
     /// Starts the background OS-level Fn/Globe key listener (`NSEvent` + `CGEventTap` on macOS).
     /// `should_intercept` is checked on every Fn/Globe transition so events are only consumed
     /// when Push-to-Talk + Fn key are enabled in settings.

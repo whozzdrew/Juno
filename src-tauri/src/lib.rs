@@ -86,6 +86,7 @@ pub fn run() {
                 voice_hw: platform.voice_hw,
                 computer_hw: platform.computer_hw,
                 tts_cancel: Arc::new(RwLock::new(CancellationToken::new())),
+                mic_stop: Arc::new(RwLock::new(CancellationToken::new())),
                 logging: log_controller,
             });
 
@@ -198,6 +199,7 @@ pub fn run() {
             commands::voice::hide_voice_pill,
             commands::voice::request_macos_voice_permissions,
             commands::voice::list_voice_sessions,
+            commands::voice::finish_voice_capture,
             commands::voice::cancel_voice_session,
             commands::voice::capture_and_transcribe_voice,
             commands::voice::speak_tts_text,

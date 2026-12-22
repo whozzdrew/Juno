@@ -378,6 +378,7 @@ export const ipc = {
   hideVoicePill: () => call<void>("hide_voice_pill"),
   requestMacosVoicePermissions: () => call<boolean>("request_macos_voice_permissions"),
   listVoiceSessions: (limit = 50) => call<VoiceSessionRecord[]>("list_voice_sessions", { limit }),
+  finishVoiceCapture: () => call<void>("finish_voice_capture"),
   cancelVoiceSession: () => call<void>("cancel_voice_session"),
   captureAndTranscribeVoice: (
     mode: "ptt_hold" | "ptt_toggle" | "continuous",

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { ipc } from "@/lib/ipc";
+import { isTauriRuntime } from "@/lib/utils";
 import type { VoiceLevelFrame } from "@/types/ipc";
 
 const IDLE_FRAME: VoiceLevelFrame = {
@@ -22,23 +23,26 @@ interface VoicePillProps {
  * WhisperFlow-inspired floating voice pill matching docs/assets/voice-pill-reference.png:
  * - #121212 stadium shape with crisp warm off-white outer border rim (~1.75px)
  * - 10 muted-gray circular dots when idle/completed
- * - Smoothly widens horizontally with spring physics and morphs the 10 dots into vertical
- *   wave bars driven strictly by real mic/TTS PCM frequency bands (zero random animation).
+ * - Drag anywhere (>4px movement calls Tauri startDragging())
+ * - Click (<4px movement) starts listening when idle, or finishes & transcribes when talking!
  */
 export function VoicePillWindow({ frameOverride }: VoicePillProps) {
   const [liveFrame, setLiveFrame] = useState<VoiceLevelFrame>(IDLE_FRAME);
   const frame = frameOverride ?? liveFrame;
+  const dragOriginRef = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
 
   useEffect(() => {
     if (frameOverride) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void ipc.subscribeVoiceLevels((next) => {
-      if (!disposed) setLiveFrame(next);
-    }).then((fn) => {
-      if (disposed) fn();
-      else unlisten = fn;
-    });
+    void ipc
+      .subscribeVoiceLevels((next) => {
+        if (!disposed) setLiveFrame(next);
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
     return () => {
       disposed = true;
       unlisten?.();
@@ -56,8 +60,9 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const isWaveActive =
-    frame.state === "listening" || frame.state === "speaking" || frame.state === "responding";
+  const isListeningOrSpeaking = frame.state === "listening" || frame.state === "speaking";
+  const isResponding = frame.state === "responding";
+  const isWaveActive = isListeningOrSpeaking || isResponding;
   const isProcessing = frame.state === "processing";
   const isError = frame.state === "error";
 
@@ -67,46 +72,61 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
     return Number.isFinite(raw) ? Math.max(0, Math.min(1, raw)) : 0;
   });
 
-  const toggleListeningFromClick = () => {
-    if (isWaveActive || isProcessing) {
+  const handlePillClickAction = () => {
+    if (isListeningOrSpeaking) {
+      // Finish recording cleanly so Juno transcribes what you said and answers!
+      void ipc.finishVoiceCapture().catch(() => undefined);
+    } else if (isResponding || isProcessing) {
+      // Barge-in / interrupt ongoing TTS or processing.
       void ipc.cancelVoiceSession().catch(() => undefined);
     } else {
-      // Use "continuous" (VAD auto-stop after speech ends) so a single click lets you talk naturally.
-      void ipc.captureAndTranscribeVoice("continuous", null, 30).catch(() => undefined);
+      // Start live voice capture with adaptive VAD auto-stop (or click again to finish early).
+      void ipc.captureAndTranscribeVoice("continuous", null, 20).catch(() => undefined);
     }
   };
 
   return (
-    <div
-      data-tauri-drag-region
-      className="flex h-full w-full select-none items-center justify-center bg-transparent p-2"
-    >
+    <div className="flex h-full w-full select-none items-center justify-center bg-transparent p-2">
       <motion.div
         role="status"
         aria-live="polite"
         aria-label={`Voice pill: ${frame.state}`}
         data-voice-state={frame.state}
-        data-tauri-drag-region
-        onDoubleClick={toggleListeningFromClick}
-        title="Hold Fn (or Option+Space) to talk · Click dots to talk"
+        title="Drag to move · Hold Fn (or click) to talk · Click again to send"
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          dragOriginRef.current = { x: e.screenX, y: e.screenY, dragged: false };
+        }}
+        onPointerMove={(e) => {
+          const origin = dragOriginRef.current;
+          if (!origin || origin.dragged || (e.buttons & 1) === 0) return;
+          const dist = Math.hypot(e.screenX - origin.x, e.screenY - origin.y);
+          if (dist > 4) {
+            origin.dragged = true;
+            if (isTauriRuntime()) {
+              void import("@tauri-apps/api/window")
+                .then(({ getCurrentWindow }) => getCurrentWindow().startDragging())
+                .catch(() => undefined);
+            }
+          }
+        }}
+        onPointerUp={() => {
+          const origin = dragOriginRef.current;
+          dragOriginRef.current = null;
+          if (origin && !origin.dragged) {
+            handlePillClickAction();
+          }
+        }}
         animate={{ width: pillWidth }}
         transition={{ type: "spring", stiffness: 360, damping: 30, mass: 0.7 }}
-        className="flex h-[42px] cursor-pointer items-center justify-center overflow-hidden rounded-full border-[1.75px] border-[#ebe6dc] bg-[#121212] px-4 shadow-lg"
+        className="flex h-[42px] cursor-grab active:cursor-grabbing items-center justify-center overflow-hidden rounded-full border-[1.75px] border-[#ebe6dc] bg-[#121212] px-4 shadow-lg"
       >
         {isError ? (
-          <span
-            onClick={toggleListeningFromClick}
-            className="truncate text-[11px] font-medium text-[#df6c65]"
-          >
+          <span className="pointer-events-none truncate text-[11px] font-medium text-[#df6c65]">
             {frame.error_message ?? "Voice error"}
           </span>
         ) : (
-          <button
-            type="button"
-            onClick={toggleListeningFromClick}
-            aria-label="Toggle voice listening"
-            className="flex h-full items-center justify-center gap-[6px] bg-transparent px-1 focus:outline-none"
-          >
+          <div className="pointer-events-none flex items-center justify-center gap-[6px]">
             {bands.map((energy, idx) => {
               // Strictly driven by real PCM band energy when active; 4px circle when quiet/idle.
               const targetHeight = isWaveActive ? Math.round(4 + energy * 22) : 4;
@@ -143,7 +163,7 @@ export function VoicePillWindow({ frameOverride }: VoicePillProps) {
                 />
               );
             })}
-          </button>
+          </div>
         )}
       </motion.div>
     </div>

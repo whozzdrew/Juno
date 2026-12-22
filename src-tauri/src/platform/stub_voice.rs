@@ -80,6 +80,16 @@ impl VoiceHardware for StubVoiceHardware {
         Ok(())
     }
 
+    fn transcribe_wav_apple_speech(
+        &self,
+        _wav_bytes: &[u8],
+        _language: Option<&str>,
+    ) -> AppResult<String> {
+        Err(AppError::unsupported_platform(
+            "macOS Speech.framework on-device STT is macOS-only.",
+        ))
+    }
+
     fn start_fn_ptt_listener(
         &self,
         _should_intercept: PttEnabledPredicate,

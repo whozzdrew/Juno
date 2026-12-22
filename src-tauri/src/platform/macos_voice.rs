@@ -20,7 +20,7 @@ use std::io::Cursor;
 use std::process::Command;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 
@@ -50,12 +50,17 @@ const NS_EVENT_MASK_KEY_DOWN: u64 = 1u64 << 10;
 const NS_EVENT_MASK_FLAGS_CHANGED: u64 = 1u64 << 12;
 
 const K_CG_EVENT_FLAG_MASK_SECONDARY_FN: u64 = 0x0080_0000;
+const K_CG_EVENT_FLAG_MASK_NUMERIC_PAD: u64 = 0x0020_0000; // Set on Arrow keys
 const K_CG_EVENT_FLAG_MASK_OTHER_MODS: u64 = 0x001E_0000; // Shift | Ctrl | Opt | Cmd
+const K_CG_EVENT_SOURCE_STATE_HID_SYSTEM: i32 = 1;
 const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
 
 const KEYCODE_FN: i64 = 63;
 const KEYCODE_GLOBE: i64 = 179;
 const KEYCODE_ESCAPE: i64 = 53;
+
+#[link(name = "Speech", kind = "framework")]
+unsafe extern "C" {}
 
 #[link(name = "ApplicationServices", kind = "framework")]
 unsafe extern "C" {
@@ -66,6 +71,8 @@ unsafe extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
     fn CGRequestListenEventAccess() -> bool;
+    fn CGEventSourceFlagsState(state_id: i32) -> u64;
+    fn CGEventSourceKeyState(state_id: i32, key: u16) -> bool;
     fn CGEventTapCreate(
         tap: u32,
         place: u32,
@@ -435,7 +442,7 @@ impl VoiceHardware for MacosVoiceHardware {
         let captured = Arc::new(Mutex::new(Vec::<f32>::new()));
         let captured_cb = captured.clone();
         let vad = Arc::new(Mutex::new(
-            vad_threshold.map(|t| EnergyVad::new(t, 1100, 180)),
+            vad_threshold.map(|t| (EnergyVad::new(t.max(0.085), 850, 160), 0.025f32)),
         ));
         let vad_cb = vad.clone();
         let cancel_cb = cancel.clone();
@@ -451,15 +458,25 @@ impl VoiceHardware for MacosVoiceHardware {
             }
             let analysis = analyze_pcm_frame(&mono, sample_rate as f32);
             let frame_ms = ((mono.len() as f32 / sample_rate as f32) * 1000.0).round() as u32;
-            let mut pill_state = if analysis.rms > 0.03 {
+            let mut pill_state = if analysis.rms > 0.055 {
                 VoicePillState::Speaking
             } else {
                 VoicePillState::Listening
             };
 
             if let Ok(mut guard) = vad_cb.lock()
-                && let Some(ref mut v) = *guard
+                && let Some((ref mut v, ref mut noise_floor)) = *guard
             {
+                if !v.is_speaking() {
+                    *noise_floor =
+                        (*noise_floor * 0.92 + analysis.rms.min(0.18) * 0.08).clamp(0.01, 0.18);
+                } else if analysis.rms < *noise_floor {
+                    *noise_floor = (*noise_floor * 0.95 + analysis.rms * 0.05).clamp(0.01, 0.18);
+                }
+                let base_t = vad_threshold.unwrap_or(0.085).max(0.075);
+                let adaptive_t = (*noise_floor * 2.1 + 0.035).max(base_t).min(0.35);
+                v.set_threshold(adaptive_t);
+
                 let tr = v.push_frame(analysis.rms, frame_ms.max(1));
                 if v.is_speaking() {
                     pill_state = VoicePillState::Speaking;
@@ -820,6 +837,8 @@ impl VoiceHardware for MacosVoiceHardware {
 
         // 3. Prompt for Input Monitoring.
         let input_mon = unsafe { CGRequestListenEventAccess() };
+        // 4. Request macOS Speech Recognition authorization so built-in SFSpeechRecognizer works offline/free.
+        let _ = request_apple_speech_auth();
         Ok(ax_trusted && input_mon)
     }
 
@@ -851,6 +870,14 @@ impl VoiceHardware for MacosVoiceHardware {
         Ok(())
     }
 
+    fn transcribe_wav_apple_speech(
+        &self,
+        wav_bytes: &[u8],
+        language: Option<&str>,
+    ) -> AppResult<String> {
+        transcribe_wav_via_sfspeech(wav_bytes, language)
+    }
+
     fn start_fn_ptt_listener(
         &self,
         should_intercept: PttEnabledPredicate,
@@ -862,11 +889,62 @@ impl VoiceHardware for MacosVoiceHardware {
             on_event,
         });
 
-        // 1. Install AppKit NSEvent global + local FlagsChanged monitors immediately on the main thread.
-        //    Works 100% globally across all apps with ZERO Accessibility or Input Monitoring TCC required!
+        // 1. Install AppKit NSEvent global + local FlagsChanged monitors on the main thread.
         install_nsevent_fn_monitors(shared.clone());
 
-        // 2. Background active HID event tap (kCGHIDEventTap = 0): waits until Accessibility is granted
+        // 2. Guaranteed Zero-TCC 60Hz HID modifier state poller (`CGEventSourceFlagsState`).
+        //    Works 100% globally across all apps AND inside WKWebView with ZERO Accessibility or
+        //    Input Monitoring permissions required — even on freshly built ad-hoc signed `.app`s!
+        let shared_poll = shared.clone();
+        std::thread::Builder::new()
+            .name("juno-macos-fn-hid-poller".to_owned())
+            .spawn(move || {
+                let mut esc_was_down = false;
+                loop {
+                    std::thread::sleep(Duration::from_millis(16));
+                    let flags =
+                        unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_HID_SYSTEM) };
+                    let other_mods = (flags
+                        & (K_CG_EVENT_FLAG_MASK_OTHER_MODS | K_CG_EVENT_FLAG_MASK_NUMERIC_PAD))
+                        != 0;
+                    let fn_flag_set = (flags & K_CG_EVENT_FLAG_MASK_SECONDARY_FN) != 0;
+
+                    // Exclude F1-F20 and Home/End/PageUp/PageDown/ForwardDelete (keycodes 96..=126),
+                    // which also set SecondaryFn in HID flags when pressed.
+                    let non_fn_special_key = if fn_flag_set {
+                        (96u16..=126u16).any(|k| unsafe {
+                            CGEventSourceKeyState(K_CG_EVENT_SOURCE_STATE_HID_SYSTEM, k)
+                        })
+                    } else {
+                        false
+                    };
+
+                    if !other_mods && !non_fn_special_key {
+                        let clean_flags = if fn_flag_set {
+                            K_CG_EVENT_FLAG_MASK_SECONDARY_FN
+                        } else {
+                            0
+                        };
+                        let _ = shared_poll.handle_flags_transition(KEYCODE_FN, clean_flags);
+                    } else if shared_poll.fn_is_down.load(Ordering::Acquire) && !fn_flag_set {
+                        let _ = shared_poll.handle_flags_transition(KEYCODE_FN, 0);
+                    }
+
+                    let esc_down = unsafe {
+                        CGEventSourceKeyState(
+                            K_CG_EVENT_SOURCE_STATE_HID_SYSTEM,
+                            KEYCODE_ESCAPE as u16,
+                        )
+                    };
+                    if esc_down && !esc_was_down {
+                        shared_poll.handle_escape();
+                    }
+                    esc_was_down = esc_down;
+                }
+            })
+            .ok();
+
+        // 3. Background active HID event tap (kCGHIDEventTap = 0): waits until Accessibility is granted
         //    (NEVER attaches a dead ListenOnly tap!) and once granted, swallows bare Fn/Globe at the HID
         //    layer before WindowServer/HIToolbox can trigger the Emoji picker.
         std::thread::Builder::new()
@@ -941,4 +1019,224 @@ fn resample_mono(input: &[f32], src_rate: u32, dst_rate: u32) -> Vec<f32> {
         out.push(input[idx] * (1.0 - frac) + input[next] * frac);
     }
     out
+}
+
+fn request_apple_speech_auth() -> isize {
+    let Some(sf_cls) = AnyClass::get(c"SFSpeechRecognizer") else {
+        return -1;
+    };
+    let status: isize = unsafe { msg_send![sf_cls, authorizationStatus] };
+    if status != 0 {
+        return status;
+    }
+    let pair = Arc::new((Mutex::new(None::<isize>), Condvar::new()));
+    let pair_cb = pair.clone();
+    let block = RcBlock::new(move |st: isize| {
+        let (lock, cvar) = &*pair_cb;
+        if let Ok(mut guard) = lock.lock() {
+            *guard = Some(st);
+            cvar.notify_all();
+        }
+    });
+    unsafe {
+        let _: () = msg_send![sf_cls, requestAuthorization: &*block];
+    }
+    let (lock, cvar) = &*pair;
+    if let Ok(guard) = lock.lock()
+        && let Ok((res, _)) =
+            cvar.wait_timeout_while(guard, Duration::from_secs(15), |g| g.is_none())
+    {
+        return res.unwrap_or(0);
+    }
+    0
+}
+
+unsafe fn nsstring_to_rust(ns_str: *mut AnyObject) -> String {
+    if ns_str.is_null() {
+        return String::new();
+    }
+    let c_ptr: *const std::ffi::c_char = unsafe { msg_send![ns_str, UTF8String] };
+    if c_ptr.is_null() {
+        return String::new();
+    }
+    unsafe { std::ffi::CStr::from_ptr(c_ptr) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn transcribe_wav_via_sfspeech(wav_bytes: &[u8], language: Option<&str>) -> AppResult<String> {
+    let auth = request_apple_speech_auth();
+    // 3 == SFSpeechRecognizerAuthorizationStatusAuthorized
+    if auth != 3 {
+        return Err(AppError::permission_denied(
+            "macOS Speech Recognition permission is required for built-in voice transcription. Enable Juno in System Settings → Privacy & Security → Speech Recognition (or configure an OpenAI/Whisper STT endpoint in Settings → Voice).",
+        ));
+    }
+
+    let Some(sf_cls) = AnyClass::get(c"SFSpeechRecognizer") else {
+        return Err(AppError::unsupported_platform(
+            "Speech.framework is unavailable on this macOS host.",
+        ));
+    };
+    let Some(req_cls) = AnyClass::get(c"SFSpeechURLRecognitionRequest") else {
+        return Err(AppError::unsupported_platform(
+            "SFSpeechURLRecognitionRequest is unavailable on this macOS host.",
+        ));
+    };
+    let Some(ns_str_cls) = AnyClass::get(c"NSString") else {
+        return Err(AppError::internal("NSString class unavailable"));
+    };
+    let Some(ns_url_cls) = AnyClass::get(c"NSURL") else {
+        return Err(AppError::internal("NSURL class unavailable"));
+    };
+
+    let tmp_wav = std::env::temp_dir().join(format!("juno_stt_{}.wav", uuid::Uuid::now_v7()));
+    std::fs::write(&tmp_wav, wav_bytes)?;
+
+    let result = (|| -> AppResult<String> {
+        let recognizer: *mut AnyObject = unsafe {
+            let mut rec: *mut AnyObject = std::ptr::null_mut();
+            if let Some(lang) = language
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && *l != "auto")
+                && let Ok(c_lang) = std::ffi::CString::new(lang)
+                && let Some(locale_cls) = AnyClass::get(c"NSLocale")
+            {
+                let ns_lang: *mut AnyObject =
+                    msg_send![ns_str_cls, stringWithUTF8String: c_lang.as_ptr()];
+                if !ns_lang.is_null() {
+                    let locale: *mut AnyObject =
+                        msg_send![locale_cls, localeWithLocaleIdentifier: ns_lang];
+                    if !locale.is_null() {
+                        let alloced: *mut AnyObject = msg_send![sf_cls, alloc];
+                        rec = msg_send![alloced, initWithLocale: locale];
+                    }
+                }
+            }
+            if rec.is_null() {
+                rec = msg_send![sf_cls, new];
+            }
+            rec
+        };
+
+        if recognizer.is_null() {
+            return Err(AppError::internal(
+                "Could not initialize macOS SFSpeechRecognizer for the active locale.",
+            ));
+        }
+
+        // Dispatch callbacks onto a background NSOperationQueue so blocking waits never deadlock main thread.
+        if let Some(op_q_cls) = AnyClass::get(c"NSOperationQueue") {
+            unsafe {
+                let bg_q: *mut AnyObject = msg_send![op_q_cls, new];
+                if !bg_q.is_null() {
+                    let _: () = msg_send![recognizer, setQueue: bg_q];
+                }
+            }
+        }
+
+        let path_c = std::ffi::CString::new(tmp_wav.to_string_lossy().as_bytes())
+            .map_err(|_| AppError::internal("Invalid temporary WAV path"))?;
+        let req_obj: *mut AnyObject = unsafe {
+            let ns_path: *mut AnyObject =
+                msg_send![ns_str_cls, stringWithUTF8String: path_c.as_ptr()];
+            let file_url: *mut AnyObject = msg_send![ns_url_cls, fileURLWithPath: ns_path];
+            let alloced: *mut AnyObject = msg_send![req_cls, alloc];
+            let r: *mut AnyObject = msg_send![alloced, initWithURL: file_url];
+            if !r.is_null() {
+                let _: () = msg_send![r, setShouldReportPartialResults: true];
+            }
+            r
+        };
+        if req_obj.is_null() {
+            return Err(AppError::internal(
+                "Failed to build SFSpeechURLRecognitionRequest",
+            ));
+        }
+
+        struct SttWaitState {
+            done: bool,
+            best_text: String,
+            err: Option<String>,
+        }
+
+        let shared = Arc::new((
+            Mutex::new(SttWaitState {
+                done: false,
+                best_text: String::new(),
+                err: None,
+            }),
+            Condvar::new(),
+        ));
+        let shared_cb = shared.clone();
+
+        let handler = RcBlock::new(move |res_ptr: *mut AnyObject, err_ptr: *mut AnyObject| {
+            let (lock, cvar) = &*shared_cb;
+            let Ok(mut st) = lock.lock() else {
+                return;
+            };
+            if !res_ptr.is_null() {
+                unsafe {
+                    let best: *mut AnyObject = msg_send![res_ptr, bestTranscription];
+                    if !best.is_null() {
+                        let formatted: *mut AnyObject = msg_send![best, formattedString];
+                        let txt = nsstring_to_rust(formatted);
+                        if !txt.trim().is_empty() {
+                            st.best_text = txt;
+                        }
+                    }
+                    let is_final: bool = msg_send![res_ptr, isFinal];
+                    if is_final {
+                        st.done = true;
+                        cvar.notify_all();
+                        return;
+                    }
+                }
+            }
+            if !err_ptr.is_null() {
+                unsafe {
+                    let desc: *mut AnyObject = msg_send![err_ptr, localizedDescription];
+                    st.err = Some(nsstring_to_rust(desc));
+                }
+                st.done = true;
+                cvar.notify_all();
+            }
+        });
+
+        let task: *mut AnyObject = unsafe {
+            msg_send![
+                recognizer,
+                recognitionTaskWithRequest: req_obj,
+                resultHandler: &*handler
+            ]
+        };
+        if task.is_null() {
+            return Err(AppError::internal(
+                "Failed to start macOS speech recognition task",
+            ));
+        }
+
+        let (lock, cvar) = &*shared;
+        let guard = lock
+            .lock()
+            .map_err(|_| AppError::internal("Speech recognition mutex poisoned"))?;
+        let (final_state, _) = cvar
+            .wait_timeout_while(guard, Duration::from_secs(20), |s| !s.done)
+            .map_err(|_| AppError::internal("Speech recognition wait failed"))?;
+
+        if !final_state.best_text.trim().is_empty() {
+            return Ok(final_state.best_text.trim().to_owned());
+        }
+        if let Some(ref e) = final_state.err {
+            // "No speech detected" returns empty cleanly instead of alarming error
+            if e.to_ascii_lowercase().contains("no speech") {
+                return Ok(String::new());
+            }
+            return Err(AppError::network(format!("macOS Speech Recognition: {e}")));
+        }
+        Ok(String::new())
+    })();
+
+    let _ = std::fs::remove_file(&tmp_wav);
+    result
 }

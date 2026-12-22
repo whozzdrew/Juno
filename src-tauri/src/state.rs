@@ -17,5 +17,6 @@ pub struct AppState {
     pub voice_hw: Arc<dyn VoiceHardware>,
     pub computer_hw: Arc<dyn ComputerHardware>,
     pub tts_cancel: Arc<RwLock<CancellationToken>>,
+    pub mic_stop: Arc<RwLock<CancellationToken>>,
     pub logging: LogController,
 }

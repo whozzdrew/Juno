@@ -252,9 +252,9 @@ export function VoiceSection() {
                     }
                     className="mt-1 block w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-app)] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
                   >
+                    <option value="apple_speech">Apple Speech On-Device (Free · Zero API Key)</option>
                     <option value="cloud_openai">OpenAI-Compatible Whisper API</option>
                     <option value="local_whisper">Local Whisper HTTP / whisper-rs</option>
-                    <option value="apple_speech">Apple Speech (macOS)</option>
                   </select>
                 </label>
                 <label className="text-xs text-[var(--text-secondary)]">

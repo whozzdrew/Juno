@@ -83,7 +83,7 @@ impl Default for VoiceSettings {
             fallback_shortcut: "Alt+Space".to_owned(),
             ptt_mode: PttMode::Hold,
             activation_sound: false,
-            stt_engine: SttEngineKind::CloudOpenai,
+            stt_engine: SttEngineKind::AppleSpeech,
             stt_language: "auto".to_owned(),
             stt_base_url: None,
             stt_model: "whisper-1".to_owned(),
