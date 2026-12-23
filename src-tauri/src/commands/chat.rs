@@ -508,11 +508,17 @@ pub async fn send_chat_message(
         .await?;
 
     // Agentic tool-execution loop (up to 3 sequential tool steps per user turn).
+    // Intermediate raw `[[TOOL:...]]` bubbles are deleted from SQLite and replaced with sleek
+    // `[[ACTION:...]]` pills attached to Juno's final clean response.
+    let mut completed_actions: Vec<String> = Vec::new();
     for _step in 0..3 {
         let calls = parse_tool_calls(&reply.content);
         if calls.is_empty() {
             break;
         }
+        let raw_tool_msg_id = reply.id.clone();
+        let parent_for_followup = reply.parent_message_id.clone();
+
         let mut tool_outputs = Vec::new();
         let mut next_attachments = Vec::new();
         for (name, args) in calls {
@@ -543,20 +549,72 @@ pub async fn send_chat_message(
             } else {
                 execute_chat_tool(&state, &conv_id, &name, &args)
             };
+            let badge = match name.as_str() {
+                "open_app" => format!(
+                    "Opened {}",
+                    args.get("app_name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("app")
+                ),
+                "capture_screen" => "Captured live Mac screen".to_owned(),
+                "list_windows" => "Inspected open macOS windows".to_owned(),
+                "computer_click" => "Clicked on screen".to_owned(),
+                "computer_type" => "Typed on Mac".to_owned(),
+                "computer_hotkey" => format!(
+                    "Pressed {}",
+                    args.get("chord")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("hotkey")
+                ),
+                "computer_scroll" => "Scrolled screen".to_owned(),
+                "browser_open" => format!(
+                    "Browsed {}",
+                    args.get("url").and_then(|v| v.as_str()).unwrap_or("page")
+                ),
+                "create_workflow" => format!(
+                    "Created workflow \"{}\"",
+                    args.get("name")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Workflow")
+                ),
+                "create_agent" => format!(
+                    "Created agent \"{}\"",
+                    args.get("name").and_then(|v| v.as_str()).unwrap_or("Agent")
+                ),
+                "create_task" => format!(
+                    "Created task \"{}\"",
+                    args.get("title").and_then(|v| v.as_str()).unwrap_or("Task")
+                ),
+                "create_note" => format!(
+                    "Saved note \"{}\"",
+                    args.get("title").and_then(|v| v.as_str()).unwrap_or("Note")
+                ),
+                "save_memory" => format!(
+                    "Saved memory \"{}\"",
+                    args.get("title")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("Memory")
+                ),
+                other => format!("Ran {other}"),
+            };
+            completed_actions.push(badge);
             tool_outputs.push(format!("[Tool `{name}` result]: {out}"));
             if let Some(id) = att_id {
                 next_attachments.push(id);
             }
         }
 
+        // Remove the ugly raw `[[TOOL:...]]` intermediate bubble from chat history.
+        let _ = state.core.chat.delete_message(&raw_tool_msg_id);
+
         // Feed real tool results (and any captured screen PNG!) back to Juno for her final response.
         let followup = SendMessageInput {
             conversation_id: conv_id.clone(),
             content: format!(
-                "Tool execution completed on the user's Mac:\n{}\n\nNow give the user a concise, helpful response (or call another [[TOOL:...]] if another step is needed).",
+                "Tool execution completed on the user's Mac:\n{}\n\nNow give the user a concise, natural response without repeating raw [[TOOL:...]] tags (or emit another [[TOOL:...]] only if another step is needed).",
                 tool_outputs.join("\n")
             ),
-            parent_message_id: Some(reply.id.clone()),
+            parent_message_id: parent_for_followup,
             model_id: model_id.clone(),
             attachment_ids: next_attachments,
             execution_mode_override: Some("chat".to_owned()),
@@ -571,6 +629,18 @@ pub async fn send_chat_message(
                 let _ = on_chunk.send(chunk);
             })
             .await?;
+    }
+
+    if !completed_actions.is_empty() {
+        let header = completed_actions
+            .into_iter()
+            .map(|a| format!("[[ACTION:{a}]]"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let combined = format!("{header}\n\n{}", reply.content.trim());
+        if let Ok(updated) = state.core.chat.edit_message_content(&reply.id, &combined) {
+            reply = updated;
+        }
     }
 
     Ok(reply)

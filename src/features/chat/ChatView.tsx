@@ -583,7 +583,36 @@ export function ChatView() {
                       {m.role === "user" ? (
                         <p className="whitespace-pre-wrap break-words">{m.content}</p>
                       ) : (
-                        <MarkdownMessage content={m.content || (m.error_message ? "" : "…")} />
+                        (() => {
+                          const actions: string[] = [];
+                          const cleaned = m.content
+                            .replace(/\[\[ACTION:([^\]]+)\]\]\n?/g, (_, label: string) => {
+                              actions.push(label.trim());
+                              return "";
+                            })
+                            .replace(/\[\[TOOL:[\s\S]*?(?:\]\]|$)/g, "")
+                            .trim();
+                          return (
+                            <div className="space-y-2">
+                              {actions.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {actions.map((act, idx) => (
+                                    <span
+                                      key={`${m.id}-act-${idx}`}
+                                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-app)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+                                    >
+                                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                                      {act}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              <MarkdownMessage
+                                content={cleaned || (actions.length > 0 ? "" : m.error_message ? "" : "…")}
+                              />
+                            </div>
+                          );
+                        })()
                       )}
                       {m.error_message && (
                         <p className="text-xs text-[var(--danger)] break-words [overflow-wrap:anywhere]">
@@ -695,7 +724,14 @@ export function ChatView() {
                         <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)] animate-pulse" />
                         <span className="capitalize">{activeAgentId} is working…</span>
                       </div>
-                      <MarkdownMessage content={streamingText || "Thinking…"} />
+                      <MarkdownMessage
+                        content={
+                          streamingText.replace(/\[\[TOOL:[\s\S]*?(?:\]\]|$)/g, "").trim() ||
+                          (streamingText.includes("[[TOOL:")
+                            ? "Running action on your Mac…"
+                            : "Thinking…")
+                        }
+                      />
                     </div>
                   </motion.article>
                 )}
